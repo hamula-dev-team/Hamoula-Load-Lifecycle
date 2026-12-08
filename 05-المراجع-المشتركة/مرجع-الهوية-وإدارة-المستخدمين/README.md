@@ -91,7 +91,7 @@
 - الفرع المثبت: `feature/shared/cand-001-account-registration-otp`
 - Commit: [a55fc36308848aef2108559dc13ca830e1bf8610](https://github.com/hamula-dev-team/hamoola-for-me/tree/a55fc36308848aef2108559dc13ca830e1bf8610)
 - وثائق القرارات: [docs/architecture/decisions](https://github.com/hamula-dev-team/hamoola-for-me/tree/a55fc36308848aef2108559dc13ca830e1bf8610/docs/architecture/decisions)
-- جرد قاعدة البيانات: [database-schema-inventory-as-is.md](https://github.com/hamula-dev-team/hamoola-for-me/tree/a55fc36308848aef2108559dc13ca830e1bf8610/docs/architecture/database/database-schema-inventory-as-is.md)
+- جرد قاعدة البيانات: [database-schema-inventory-as-is.md](https://github.com/hamula-dev-team/hamoola-for-me/blob/a55fc36308848aef2108559dc13ca830e1bf8610/docs/architecture/database/database-schema-inventory-as-is.md)
 
 ---
 **تنبيه:** هذا المرجع لا يجيز تنفيذ كود أو تغيير بنية Backend. إنه مصدر معرفة لتوثيق المتطلبات والتكاملات فقط.
