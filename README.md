@@ -9,11 +9,11 @@ Hamoula-Load-Lifecycle/
 ├── 00-الحوكمة/
 ├── 01-كتاب-دورة-حياة-الحمولة/
 ├── 02-نظام-الميزات/
-│   ├── HAMOULA-FEATURE-DOCUMENTATION-LIFECYCLE-STANDARD.md
-│   ├── FEATURE-INDEX.md
-│   ├── FEATURE-PLATFORM-MATRIX.md
-│   ├── FEATURE-OWNERSHIP-REGISTER.md
-│   ├── FEATURE-STATUS-REGISTER.md
+│   ├── معيار-دورة-حياة-توثيق-الميزات.md
+│   ├── فهرس-الميزات.md
+│   ├── مصفوفة-تغطية-المنصات.md
+│   ├── سجل-ملكية-الميزات.md
+│   ├── سجل-حالة-الميزات.md
 │   ├── قالب-Agent-Ready-Feature-Specification.md
 │   ├── ميزات-دورة-حياة-الحمولة/ (PH01–PH09)
 │   └── ميزات-مستقلة-عن-دورة-الحمولة/
@@ -50,5 +50,5 @@ Hamoula-Load-Lifecycle/
 ## مراجع
 
 - [كتاب دورة حياة الحمولة](./01-كتاب-دورة-حياة-الحمولة/كتاب-دورة-حياة-الحمولة.md)
-- [فهرس الميزات](./02-نظام-الميزات/FEATURE-INDEX.md)
-- [معيار توثيق الميزات 2.2.0](./02-نظام-الميزات/HAMOULA-FEATURE-DOCUMENTATION-LIFECYCLE-STANDARD.md)
+- [فهرس الميزات](./02-نظام-الميزات/فهرس-الميزات.md)
+- [معيار توثيق الميزات 2.2.0](./02-نظام-الميزات/معيار-دورة-حياة-توثيق-الميزات.md)
