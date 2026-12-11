@@ -177,7 +177,7 @@
 - HasKey(x => x.BidId).
 - HasIndex(x => new { x.PublishingCycleId, x.ProviderAccountId }).IsUnique().
 - HasIndex(x => new { x.PublishingCycleId, x.Status, x.OfferedAmount }).
-- HasIndex(x => new { x.ProviderAccountId, x.CreatedAtUtc.Desc() }) أو تعريف Descending المكافئ المدعوم في إصدار EF Core/Npgsql المستخدم.
+- HasIndex(x => new { x.ProviderAccountId, x.CreatedAtUtc }).IsDescending(false, true) لتعريف ترتيب CreatedAtUtc تنازلياً؛ أو الإعداد المكافئ المدعوم في إصدار EF Core/Npgsql المستخدم.
 - Property(x => x.OfferedAmount).HasPrecision(20, 4).
 - Property(x => x.ConcurrencyVersion).IsConcurrencyToken().
 - تحويل القيم النصية في التطبيق إلى string؛ لا PostgreSQL native ENUM.
