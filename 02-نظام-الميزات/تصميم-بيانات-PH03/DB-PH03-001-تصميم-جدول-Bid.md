@@ -83,7 +83,7 @@
 
 - لا يضاف فهرس منفصل على PublishingCycleId لأن الفهرس الفريد يبدأ به.
 - لا يضاف فهرس على BidVersion أو ConcurrencyVersion؛ فهما يستخدمان للتحقق من صف العرض المحدد لا للبحث الجماعي.
-- لا يضاف فهرس TruckTypeId الآن؛ يعاد تقييمه في PH06 عند تثبيت استعلامات المطابقة والإسناد.
+- لا يضاف فهرس TruckTypeId أو SelectedTruckId الآن؛ يعاد تقييمهما في PH06 عند تثبيت استعلامات المطابقة والإسناد.
 - لا يعتمد فهرس جزئي على Status قبل اكتمال قائمة الحالات والاستعلامات النهائية.
 
 ## 5. العلاقات وملكية البيانات
@@ -93,6 +93,7 @@
 | PublishingCycle | Bids | 1:N | منطقية | لا | PublishingCycleId مرجع منطقي؛ Backend يتحقق من وجود الدورة وصلاحيتها ونمط OpenBidding |
 | ProviderAccount في UserManagement | Bids | 1:N | منطقية | لا | ProviderAccountId مرجع منطقي؛ Backend يتحقق من الحساب ونوعه وأهليته وجمهور الدورة |
 | TruckTypeCatalog في TransportResources | Bids | 1:N اختيارية | منطقية | لا | TruckTypeId مرجع منطقي؛ Backend يتحقق من وجود النوع وتفعيله وصلاحيته |
+| Truck في TransportResources | Bids | 1:N اختيارية | منطقية | لا | SelectedTruckId مرجع منطقي؛ Backend يتحقق من ملكية المركبة وأهليتها وفق BR-150 وBR-151 |
 | Bid | BidRevisionHistory | 1:N | منطقية حالياً | يحدد في DB-PH03-002 | سجل المراجعات تابع للعرض؛ تفاصيل FK والحذف والاحتفاظ في قرار الجدول الثاني |
 
 ### 5.1 ضوابط FK وحدود الموديولات
@@ -100,7 +101,7 @@
 وفق DB-ARCH-001:
 - لا Cross-Schema Foreign Keys ولا كتابة مباشرة بين الموديولات.
 - لا FK من Bids إلى PublishingCycle؛ لأن PublishingCycle مملوك لمجال transport_requests، بينما Bids مملوك منطقياً لـ OffersAgreements.
-- لا FK إلى UserManagement أو TransportResources.
+- لا FK إلى UserManagement أو TransportResources؛ ويشمل ذلك TruckTypeId وSelectedTruckId.
 - لا FK مباشر إلى Loads؛ يستخرج LoadId عبر PublishingCycleId عند الحاجة.
 - لا يثبت اسم PostgreSQL Schema في هذا القرار.
 
@@ -114,6 +115,7 @@
 6. لا يضاف IsEdited أو EditCount؛ تشتق IsEdited = BidVersion > 1 وEditCount = BidVersion - 1.
 7. لا يضاف ChangeReason إلى Bids؛ مكانه BidRevisionHistory عند إدخال مقدم العرض له.
 8. لا يضاف ActorUserId إلى Bids؛ هوية منفذ التعديل تحفظ في سجل المراجعات/التدقيق وفق DB-PH03-002 والعقود المشتركة.
+9. SelectedTruckId يحفظ المركبة الفعلية المختارة من IndependentDriver وقت تقديم العرض وفق BR-151، ولا يضاف عند TransportPartner الذي يؤجل اختيار المركبة والتخصيص إلى PH06 وفق BR-150.
 
 ## 7. TruckTypeId — القاعدة الشرطية
 
@@ -122,6 +124,17 @@
 - يسمح بتعديل TruckTypeId فقط ما دام العرض Pending ودورة المزايدة مفتوحة، ويزيد BidVersion وConcurrencyVersion ويسجل التغيير في BidRevisionHistory.
 - يتحقق Backend لحظياً عبر TransportResources من وجود TruckTypeId وتفعيله وصلاحيته؛ لا ينسخ خصائص الكتالوج ولا ينشئ FK عابراً للموديولات.
 
+## 7.1 SelectedTruckId — اختيار المركبة الفعلية وفق BR-150 وBR-151
+
+- SelectedTruckId يختلف عن TruckTypeId: لا يجوز استخدام نوع الشاحنة بديلاً عن معرف المركبة الفعلية.
+- إذا كان مقدم العرض IndependentDriver ولديه مركبة مؤهلة واحدة، يحدد Backend تلك المركبة تلقائياً ويحفظ معرفها في SelectedTruckId.
+- إذا كان لديه أكثر من مركبة مؤهلة، يجب أن يختار مركبة واحدة عند تقديم العرض؛ ويحفظ Backend المعرف بعد التحقق من ملكية السائق وأهلية المركبة وصلاحيتها.
+- لا يقبل العرض من IndependentDriver مع SelectedTruckId = NULL إذا كان الاختيار مطلوباً ولم توجد مركبة وحيدة يمكن تحديدها تلقائياً.
+- إذا كان مقدم العرض TransportPartner، يبقى SelectedTruckId = NULL؛ لأن اختيار المركبة والتخصيص من مسؤولية PH06 وفق BR-150.
+- لا ينشأ FK فيزيائي إلى TransportResources. يتحقق Backend عبر عقد الموديول المالك.
+- عند ترسية عرض OpenBidding في PH04، ينسخ Bids.SelectedTruckId إلى LoadAwards.SelectedTruckId كما هو، دون إعادة اختيار مركبة أو استبدالها ضمن معاملة الترسية.
+- تعديل SelectedTruckId، إذا سمحت قواعد العرض قبل الترسية، يعد تعديلاً في المحتوى التجاري/التشغيلي للعرض؛ يزيد BidVersion وConcurrencyVersion ويسجل في BidRevisionHistory.
+
 ## 8. BidVersion وConcurrencyVersion والتوقيت
 
 ### 8.1 BidVersion — إصدار المحتوى التجاري
@@ -129,6 +142,7 @@
 يزيد بمقدار واحد فقط عند تعديل فعلي لأي من:
 - OfferedAmount.
 - TruckTypeId عندما يكون CarrierProposed.
+- SelectedTruckId عندما يكون التغيير مسموحاً قبل الترسية.
 - Notes.
 - OperationalTerms.
 
@@ -194,6 +208,7 @@
 - ChangeReason.
 - بيانات اسم مقدم الخدمة أو هاتفه أو ملفه التجاري.
 - BodyTypeId أو TrailerTypeId.
+- أي FK فيزيائي إلى TransportResources؛ يظل SelectedTruckId مرجعاً منطقياً.
 - حقول Pending/Withdrawn timestamps مستقلة لم يعتمدها هذا القرار.
 - أي أعمدة تخص محاولة FixedPriceInstantBook أو سجل الترسية أو الضمان المالي.
 
@@ -204,7 +219,7 @@
 | DB-PH03-002 | التصميم الفيزيائي الكامل لـ BidRevisionHistory وعلاقته بـ Bids، الحقول السابقة/الجديدة، ActorUserId، ChangeReason، القيود والفهارس والاحتفاظ | PH03 |
 | DB-PH03-003 | **مكتمل ومعتمد:** لا جدول مستقل لمحاولات FixedPriceInstantBook في v1؛ يعتمد Idempotency المشترك ونطاق التفرد على AccountId وحاجز التنافس الذري وسجل الترسية في PH04. | PH03 |
 | DB-PH03-004 | إغلاق السوق وموعد BidClosingAtUtc، الإغلاق اليدوي/التلقائي، حالات الدورة والعروض، وربطها بالترسية | PH03 |
-| PH04 | سجل الترسية الموحدة Awarded ومراجع العرض الفائز وتثبيت بيانات الالتزام | PH04 |
+| PH04 | سجل الترسية الموحدة Awarded ومراجع العرض الفائز وتثبيت بيانات الالتزام، مع نسخ SelectedTruckId من العرض الفائز | PH04 |
 | PH05 | حجز 100% Escrow Hold، Atomic Balance Re-Verification، Ledger Commit، DeadlineAtUtc، PaymentTimeout وPaymentExpired | PH05 |
 | PH06 | المطابقة النهائية للسائق والمركبة واستعلامات TruckTypeId وفهارسها عند ثبوت الحاجة | PH06 |
 
