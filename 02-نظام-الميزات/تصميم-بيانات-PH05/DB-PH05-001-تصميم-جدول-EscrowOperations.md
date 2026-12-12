@@ -427,11 +427,14 @@ OwnerWalletId NOT NULL عند إنشاء EscrowOperations.
 ### 10.4 سباق الحجز وPaymentTimeout
 
 قد يتنافس عامل انتهاء المهلة مع مسار الحجز. يجب أن يتسابق المساران على انتقال حالة ذري ومشروط، مع التحقق من وقت Ledger الفعلي:
-- إذا ثبت Ledger Commit صالح قبل DeadlineAtUtc، يمكن تثبيت Held.
-- إذا ثبت انتهاء المهلة أولاً ولم يوجد حجز صالح، تصبح الحالة TimedOut ويعالج أي حجز مالي متأخر عبر CompensationPending.
-- إذا وصل Callback بعد انتهاء المهلة، لا يعتمد وقت وصوله؛ يتحقق Finance من وقت Ledger الفعلي ومعرف القيد وحالته.
-- لا يسمح لأي نتيجة متأخرة بإعادة LoadAwards من PaymentExpired إلى Awarded.
-- لا يفتح هذا المسار Assignment ولا يعيد الحمولة إلى السوق.
+
+- قبل تثبيت TimedOut/PaymentExpired، يجب على Finance حسم أي عملية حجز In-Flight والتحقق من الحالة المرجعية في Ledger؛ لا يجوز اعتبار نتيجة غير محسومة فشلاً دون Reconciliation.
+- إذا كان Ledger Commit قد ثبت فعلياً عند وقت لا يتجاوز DeadlineAtUtc، فهو حجز تم في موعده حتى لو وصل Callback أو HTTP response بعد الموعد؛ يجب تثبيت Held وعدم إعلان PaymentExpired.
+- إذا لم يوجد Ledger Commit صالح عند DeadlineAtUtc، وثبت PaymentTimeout أولاً، تصبح العملية TimedOut وتصبح الترسية PaymentExpired وفق BR-207.
+- لا يعد الحجز متأخراً لمجرد تأخر إشعاره. ينطبق مسار G6 الآلي للتعويض عندما يثبت Ledger أن CommittedAtUtc بعد DeadlineAtUtc وبعد حاجز PaymentTimeout؛ عندها ينتقل TimedOut إلى CompensationPending ثم Compensated.
+- إذا وصل Callback بعد TimedOut لكن أظهر Ledger وقت تنفيذ سابقاً أو مساوياً لـDeadlineAtUtc، فهذه حالة تعارض/خرق اتساق يجب تصعيدها إلى Finance reconciliation؛ لا يعاد فتح LoadAward من PaymentExpired، ولا ينفذ تعويض آلي قبل حسم المرجع المالي الصحيح.
+- لا يعتمد وقت وصول Callback؛ يعتمد Finance Commit timestamp الفعلي ومعرف القيد وحالته.
+- لا يفتح مسار G6 Assignment ولا يعيد الحمولة إلى السوق، ولا يعيد LoadAwards من PaymentExpired إلى Awarded.
 
 ---
 
