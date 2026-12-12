@@ -4,7 +4,7 @@
 - **الكيان المنطقي:** LoadReversalRequest.
 - **اسم الجدول المقترح:** LoadReversalRequests.
 - **المالك:** OffersAgreements.
-- **الحالة:** APPROVED — التصميم معتمد من مالك المنتج، بما في ذلك المصفوفة الخماسية والقرارات الهندسية الواردة هنا.
+- **الحالة:** APPROVED — التصميم معتمد من مالك المنتج، بما في ذلك المصفوفة السداسية والقرارات الهندسية الواردة هنا.
 - **عدد الأعمدة:** 18 عموداً.
 - **المنصة المستهدفة:** PostgreSQL مع ASP.NET Core وEF Core وNpgsql.
 - **قيد معماري:** مستند تصميم فقط؛ لا DDL ولا EF Core Migrations ولا تقسيم PostgreSQL Schemas قبل اكتمال PH09 والمراجعة التكاملية الشاملة.
@@ -19,7 +19,7 @@
 
 ### 1.1 ما يملكه الجدول
 
-- دورة حياة طلب التراجع وحالاته الخمس.
+- دورة حياة طلب التراجع وحالاته الست.
 - هوية مقدم الطلب والطرف المقابل كمراجع منطقية.
 - سبب الطلب، ورد الطرف المقابل، وسبب القرار النهائي.
 - هوية منفذ الرد وهوية SuperAdmin الذي اتخذ القرار.
@@ -42,7 +42,7 @@
 |---:|---|---|---|---|
 | 1 | LoadReversalRequestId | uuid | NOT NULL | PK؛ معرف مستقل لطلب التراجع |
 | 2 | LoadAwardId | uuid | NOT NULL | FK فيزيائي داخلي إلى LoadAwards.LoadAwardId |
-| 3 | RequestStatus | text | NOT NULL | إحدى الحالات الخمس المحددة في §4 وملخص §9.7 |
+| 3 | RequestStatus | text | NOT NULL | إحدى الحالات الست المحددة في §4 وملخص §9.7 |
 | 4 | RequesterParty | text | NOT NULL | Shipper أو WinningProvider؛ يحدد صفة مقدم الطلب |
 | 5 | RequesterAccountId | uuid | NOT NULL | مرجع منطقي إلى حساب مقدم الطلب |
 | 6 | RequesterActorUserId | uuid | NOT NULL | مرجع منطقي إلى المستخدم الذي قدم الطلب |
@@ -108,7 +108,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 
 ## 4. مصفوفة الحالات والانتقالات
 
-توجد خمس حالات فقط، ولا تضاف حالة Pending أو Expired عامة خارج هذه المصفوفة:
+توجد ست حالات فقط. الحالة السادسة إغلاق نظامي تلقائي عند PaymentTimeout، وليست قراراً من الطرف المقابل أو SuperAdmin:
 
 | RequestStatus | المعنى | هل هي نشطة؟ | ClosedAtUtc |
 |---|---|---:|---|
@@ -117,6 +117,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 | PendingSuperAdminApproval | وافق الطرف المقابل وينتظر قرار SuperAdmin | نعم | NULL |
 | Approved | اعتمد SuperAdmin التراجع نهائياً وأصبحت الترسية Reversed | لا | NOT NULL |
 | RejectedByAdmin | رفض SuperAdmin التراجع نهائياً | لا | NOT NULL |
+| ClosedDueToPaymentTimeout | أغلق النظام طلب التراجع لأن مهلة الضمان انتهت وتحولت الترسية إلى PaymentExpired | لا | NOT NULL |
 
 ### 4.1 الانتقالات المسموحة
 
@@ -125,7 +126,8 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 3. رد الطرف المقابل بالموافقة: PendingCounterpartyResponse → PendingSuperAdminApproval.
 4. قرار SuperAdmin بالموافقة: PendingSuperAdminApproval → Approved، بالتزامن الذري مع LoadAwards.AwardStatus: Awarded → Reversed.
 5. قرار SuperAdmin بالرفض: PendingSuperAdminApproval → RejectedByAdmin، مع بقاء LoadAwards.AwardStatus = Awarded إذا كانت الترسية ما تزال Awarded.
-6. لا يعاد فتح أي طلب نهائي. إذا بقيت الترسية Awarded بعد Rejected أو RejectedByAdmin، يجوز تقديم طلب جديد وفق الشروط والفهرس الجزئي.
+6. إغلاق نظامي تلقائي: PendingCounterpartyResponse أو PendingSuperAdminApproval → ClosedDueToPaymentTimeout عند تثبيت PaymentTimeout على LoadAward المرتبط.
+7. لا يعاد فتح أي طلب نهائي. إذا بقيت الترسية Awarded بعد Rejected أو RejectedByAdmin، يجوز تقديم طلب جديد وفق الشروط والفهرس الجزئي.
 
 ### 4.2 ما لا يحدث عند إنشاء الطلب أو رد الطرف المقابل
 
@@ -144,7 +146,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 |---|---|
 | PK_LoadReversalRequests | LoadReversalRequestId هو المفتاح الأساسي |
 | FK_LoadReversalRequests_LoadAwardId | LoadAwardId → LoadAwards.LoadAwardId، مع ON DELETE RESTRICT |
-| CK_LoadReversalRequests_RequestStatus | RequestStatus ضمن الحالات الخمس المعتمدة |
+| CK_LoadReversalRequests_RequestStatus | RequestStatus ضمن الحالات الست المعتمدة |
 | CK_LoadReversalRequests_RequesterParty | RequesterParty ضمن Shipper وWinningProvider |
 | CK_LoadReversalRequests_DifferentAccounts | RequesterAccountId <> CounterpartyAccountId |
 | CK_LoadReversalRequests_Reason | Reason غير NULL وغير فارغ بعد التطبيع |
@@ -157,7 +159,8 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 يجب أن تتحقق القواعد التالية معاً:
 
 - في PendingCounterpartyResponse: CounterpartyRespondedByActorUserId وCounterpartyRespondedAtUtc وCounterpartyResponseNote كلها NULL.
-- بعد مغادرة PendingCounterpartyResponse إلى أي حالة لاحقة، يجب أن يكون CounterpartyRespondedByActorUserId NOT NULL وCounterpartyRespondedAtUtc NOT NULL.
+- في PendingSuperAdminApproval وRejected وApproved وRejectedByAdmin يجب أن يكون CounterpartyRespondedByActorUserId وCounterpartyRespondedAtUtc NOT NULL.
+- في ClosedDueToPaymentTimeout يجوز أن يكون CounterpartyRespondedByActorUserId وCounterpartyRespondedAtUtc كلاهما NULL إذا أغلق النظام الطلب قبل الرد، أو كلاهما NOT NULL إذا أغلقه بعد موافقة الطرف المقابل. لا تشترط هذه الحالة وجود CounterpartyRespondedAtUtc أو CounterpartyRespondedByActorUserId.
 - CounterpartyResponseNote اختياري، لكنه إذا أرسل فلا يقبل نصاً فارغاً أو مسافات فقط.
 - لا يسمح بتسجيل رد ثانٍ أو استبدال هوية من رد سابق.
 
@@ -165,9 +168,9 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 
 ### 5.3 اتساق القرار النهائي والإغلاق
 
-- في PendingCounterpartyResponse وPendingSuperAdminApproval وRejected: تكون حقول FinalDecidedByActorUserId وFinalDecidedAtUtc وFinalDecisionReason NULL.
+- في PendingCounterpartyResponse وPendingSuperAdminApproval وRejected وClosedDueToPaymentTimeout: تكون حقول FinalDecidedByActorUserId وFinalDecidedAtUtc وFinalDecisionReason NULL.
 - في Approved وRejectedByAdmin: يجب أن تكون FinalDecidedByActorUserId وFinalDecidedAtUtc وFinalDecisionReason جميعها NOT NULL.
-- في الحالات النهائية Rejected وApproved وRejectedByAdmin يجب أن يكون ClosedAtUtc NOT NULL.
+- في الحالات النهائية Rejected وApproved وRejectedByAdmin وClosedDueToPaymentTimeout يجب أن يكون ClosedAtUtc NOT NULL.
 - في الحالتين النشطتين PendingCounterpartyResponse وPendingSuperAdminApproval يجب أن يكون ClosedAtUtc NULL.
 - FinalDecisionReason مطلوب للقرارين الإداريين، ولا يقبل أن يكون فارغاً أو مسافات فقط.
 - لا يقبل FinalDecidedByActorUserId إلا لهوية SuperAdmin موثقة من سياق الصلاحيات الموثوق.
@@ -198,6 +201,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 - النوع: UNIQUE Partial B-tree.
 - الأعمدة: (LoadAwardId).
 - Predicate: RequestStatus IN ('PendingCounterpartyResponse', 'PendingSuperAdminApproval').
+- لا تدخل ClosedDueToPaymentTimeout في الفهرس لأنها حالة نهائية.
 - الغرض: منع وجود طلبين نشطين متزامنين على الترسية نفسها.
 - الطلبات النهائية Rejected وApproved وRejectedByAdmin لا تدخل في هذا الفهرس، وبذلك يبقى التاريخ محفوظاً ويسمح بطلب جديد إذا كانت الترسية لا تزال Awarded.
 - عند محاولة إنشاء طلب ثانٍ متزامن، يعاد تعارض مجال واضح 409 Conflict بعد تحويل تعارض التفرد إلى استجابة API مستقرة؛ لا يعتمد Backend على فحص مسبق وحده.
@@ -210,7 +214,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 - الأعمدة: (CounterpartyRespondedAtUtc, LoadReversalRequestId).
 - Predicate: RequestStatus = 'PendingSuperAdminApproval'.
 - الغرض: خدمة طابور مراجعة SuperAdmin بترتيب الأقدم استجابة أولاً، مع معرف ثابت لكسر التعادل.
-- يستبعد الفهرس الطلبات التي لا تزال تنتظر الطرف المقابل وجميع السجلات النهائية؛ لذلك يكون نطاق القراءة مرتبطاً بحجم الطابور الحالي، لا بتاريخ الجدول كله.
+- يستبعد الفهرس الطلبات التي لا تزال تنتظر الطرف المقابل وجميع السجلات النهائية، بما فيها ClosedDueToPaymentTimeout؛ لذلك يكون نطاق القراءة مرتبطاً بحجم الطابور الحالي، لا بتاريخ الجدول كله.
 - يدعم استعلاماً مرتباً حسب CounterpartyRespondedAtUtc ثم LoadReversalRequestId، ويتيح فهرساً جزئياً صغيراً نسبياً عندما يكون عدد الطلبات المنتظرة أقل كثيراً من إجمالي التاريخ.
 
 ### 6.4 فهارس مساعدة
@@ -244,7 +248,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 
 ### 7.2 رد الطرف المقابل
 
-- لا يرد إلا CounterpartyAccountId المرتبط بالطلب.
+- لا يرد إلا CounterpartyAccountId المرتبط بالطلب، ولا يقبل النظام أي رد إذا كانت حالة الطلب نهائية أو أصبحت LoadAwards.AwardStatus = PaymentExpired؛ يعاد 409 Conflict.
 - يسجل Backend CounterpartyRespondedByActorUserId من جلسة المستخدم الموثقة.
 - يسجل CounterpartyRespondedAtUtc بتوقيت UTC.
 - الرفض يحول الطلب إلى Rejected ويغلقه، مع بقاء LoadAwards كما هي.
@@ -256,6 +260,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 
 - SuperAdmin وحده يملك قرار الاعتماد النهائي أو الرفض الإداري.
 - لا يصل الطلب إلى القرار الإداري إلا بعد موافقة الطرف المقابل وتحوله إلى PendingSuperAdminApproval.
+- يرفض أي إجراء من SuperAdmin على طلب أغلق بسبب PaymentTimeout أو على ترسية PaymentExpired باستجابة 409 Conflict؛ لا يعاد فتح الطلب ولا يحول إلى RejectedByAdmin.
 - يجب تسجيل FinalDecidedByActorUserId وFinalDecidedAtUtc وFinalDecisionReason.
 - عند Approved، يلزم أن تكون LoadAwards.AwardStatus = Awarded بعد قفل الصف وإعادة التحقق منه.
 - عند RejectedByAdmin، يغلق الطلب ولا تتغير حالة الترسية.
@@ -302,10 +307,10 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 3. عند الحاجة إلى تنسيق الطلب النشط، يقفل صف LoadReversalRequests المرتبط بالترسية ثانياً؛ ويحدد الصف النشط بترتيب ثابت.
 4. يتحقق من Ledger Commit الموثوق وفق عقد Finance؛ لا يعتبر غياب إشعار أو تأخره دليلاً كافياً على عدم وجود القيد.
 5. إذا لم يوجد Ledger Commit صالح وانتهت المهلة، ينفذ LoadAwards انتقال Awarded → PaymentExpired، ويحدث مالك Load حالة الحمولة إلى PaymentExpired وفق عقد PH05. لا تتحول PublishingCycle.Status إلى PaymentExpired؛ تظل الدورة السابقة في الحالة النهائية Awarded وفق DB-PH03-004.
-6. إذا سبق اعتماد SuperAdmin وحولت الترسية إلى Reversed، لا يطبق PaymentTimeout عليها.
-7. إذا سبق PaymentTimeout وحولت الترسية إلى PaymentExpired، يمنع اعتماد التراجع لاحقاً لأن شرط AwardStatus = Awarded لم يعد متحققاً.
-
-لا يضيف هذا القرار حالة سادسة إلى مصفوفة طلب التراجع، ولا يحول PaymentTimeout تلقائياً إلى قرار إداري. إذا بقي طلب نشط بعد PaymentExpired، فلا يمكن اعتماده؛ ويستطيع SuperAdmin إغلاق الطلب إدارياً عبر RejectedByAdmin مع سبب صريح بعد وصوله إلى PendingSuperAdminApproval. أما سياسة التعامل مع طلب PendingCounterpartyResponse الذي لا يرد طرفه بعد PaymentExpired، فلا تنشئ له حالة جديدة هنا وتبقى ضمن نقطة التكامل المفتوحة إلى أن يعتمد قرار وظيفي صريح.
+6. داخل معاملة PaymentTimeout المحلية نفسها، وبعد قفل LoadAwards أولاً، يقفل النظام صف LoadReversalRequests النشط المرتبط بها ثانياً. إذا كانت حالته PendingCounterpartyResponse أو PendingSuperAdminApproval، يحولها إلى ClosedDueToPaymentTimeout، ويضبط ClosedAtUtc = clock_timestamp() وUpdatedAtUtc = clock_timestamp()، ويزيد ConcurrencyVersion، دون تعيين حقول الرد أو القرار الإداري غير الموجودة.
+7. إذا لم يوجد طلب نشط، لا ينشأ سجل طلب اصطناعي. إذا وجد طلب نشط واحد، يغلقه النظام قبل Commit في المعاملة نفسها التي تثبت PaymentExpired. يضمن UX_LoadReversalRequests_OneActivePerAward عدم وجود أكثر من طلب نشط واحد.
+8. إذا سبق اعتماد SuperAdmin وحولت الترسية إلى Reversed، لا يطبق PaymentTimeout عليها.
+9. إذا ثبت PaymentExpired، يغلق الطلب النشط في المعاملة نفسها؛ ويُرفض أي رد متأخر أو إجراء إداري لاحق باستجابة 409 Conflict.
 
 ### 8.4 الإنشاء والرد والتزامن المتفائل
 
@@ -354,13 +359,17 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 | PendingSuperAdminApproval | وافق الطرف المقابل وينتظر قرار SuperAdmin | نعم | NULL |
 | Approved | اعتمد SuperAdmin التراجع نهائياً وأصبحت الترسية Reversed | لا | NOT NULL |
 | RejectedByAdmin | رفض SuperAdmin التراجع نهائياً | لا | NOT NULL |
+| ClosedDueToPaymentTimeout | أغلق النظام طلب التراجع لأن مهلة الضمان انتهت وتحولت الترسية إلى PaymentExpired | لا | NOT NULL |
 
-لا توجد حالة سادسة؛ PaymentExpired تخص LoadAwards وليست RequestStatus. ولا تغير موافقة الطرف المقابل AwardStatus.
+PaymentExpired تخص LoadAwards وليست RequestStatus؛ أما ClosedDueToPaymentTimeout فهي حالة طلب التراجع النهائية التي تغلقه نظامياً عند PaymentTimeout. ولا تغير موافقة الطرف المقابل AwardStatus.
 
 ### 9.4 اختبارات تكامل وتزامن
 
 - طلبان متزامنان على LoadAwardId واحد: ينجح واحد فقط؛ الآخر 409 Conflict.
 - طلب بلا Reason أو بنص مسافات فقط: يرفض قبل الحفظ.
+- وجود طلب PendingCounterpartyResponse عند PaymentTimeout: يغلق إلى ClosedDueToPaymentTimeout دون اشتراط بيانات رد الطرف المقابل.
+- وجود طلب PendingSuperAdminApproval عند PaymentTimeout: يغلق إلى ClosedDueToPaymentTimeout مع الاحتفاظ ببيانات الرد السابقة، ودون إنشاء بيانات قرار إداري.
+- أي رد متأخر من الطرف المقابل أو إجراء من SuperAdmin بعد الإغلاق النظامي أو بعد PaymentExpired: 409 Conflict، ولا يظهر الطلب في طابور SuperAdmin.
 - CounterpartyResponseNote أو FinalDecisionReason نص غير NULL ومسافات فقط: يمنعه قيد الاتساق، ويطبّع Backend القيمة الاختيارية الفارغة إلى NULL.
 - الانتقال إلى PendingSuperAdminApproval أو Rejected دون CounterpartyRespondedByActorUserId: مرفوض.
 - محاولة اعتماد SuperAdmin مع AwardStatus = PaymentExpired: مرفوضة، ولا يصبح الطلب Approved.
@@ -379,13 +388,13 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 | الرمز | النقطة | المعالجة الحالية |
 |---|---|---|
 | PH04-OPEN-01 | مدة رد الطرف المقابل وما يحدث عند عدم الرد | لا يعتمد Timeout أو حالة Expired في هذا التصميم؛ يحتاج قراراً وظيفياً مستقلاً |
-| PH04-OPEN-02 | مصير طلب PendingCounterpartyResponse إذا أصبحت الترسية PaymentExpired قبل رد الطرف المقابل | لا يعتمد حالة سادسة أو إغلاقاً آلياً؛ يمنع الاعتماد النهائي ويحتاج سياسة إغلاق/تسوية لاحقة |
-| PH04-OPEN-03 | آثار التراجع المالية والعمولات والعكس المالي | PH05/Finance؛ خارج LoadReversalRequests |
+| PH04-OPEN-02 | مصير طلب التراجع النشط عند PaymentTimeout | CLOSED — يغلق النظام الطلب النشط إلى ClosedDueToPaymentTimeout داخل معاملة PaymentTimeout وبترتيب الأقفال المعتمد؛ الرد أو الإجراء المتأخر يعاد 409 Conflict |
+| PH04-OPEN-03 | آثار التراجع المالية والعمولات والعكس المالي | يُرحّل تفصيلها إلى PH05/Finance؛ خارج LoadReversalRequests |
 | PH04-OPEN-04 | حالة الحمولة وإعادة نشرها بعد اعتماد Reversed | تحسم مع مالك Load وعقد PH05/PH06 قبل تفعيل إعادة النشر |
-| PH04-OPEN-05 | تصعيد رفض الطرف المقابل إلى نزاع مستقل | لا ينشئ هذا الجدول نزاعاً؛ يتطلب قراراً وكياناً مستقلاً إذا اعتمد |
-| PH04-OPEN-06 | التنافس بين PaymentTimeout واعتماد التراجع | حسم ترتيب الأقفال والشرط النهائي AwardStatus = Awarded هنا؛ تبقى سياسة الطلب الذي لم يرد عليه الطرف المقابل بعد PaymentExpired ضمن PH04-OPEN-02 |
+| PH04-OPEN-05 | تصعيد رفض الطرف المقابل إلى نزاع مستقل | مؤجل رسمياً وفق DEC-BE-001 BR-120؛ لا ينشئ هذا الجدول نزاعاً أو كياناً جديداً |
+| PH04-OPEN-06 | التنافس بين PaymentTimeout واعتماد التراجع | CLOSED — ترتيب الأقفال LoadAwards ثم LoadReversalRequests، مع إغلاق الطلب النشط في معاملة PaymentTimeout نفسها |
 
-هذه البنود لا تغير المصفوفة الخماسية المعتمدة ولا تسمح بتجاوز شرط AwardStatus. يجب أن تظل ظاهرة في سجل المسائل المفتوحة إلى أن تعتمد قراراتها الوظيفية.
+تظل PH04-OPEN-01 وPH04-OPEN-05 مؤجلتين رسمياً وفق DEC-BE-001 BR-120، ويرحل PH04-OPEN-03 إلى PH05/Finance، وتسجل PH04-OPEN-04 في REG-OPEN للمراجعة النهائية PH01–PH09. لا تمنع هذه البنود إغلاق التصميم البنيوي لـPH04.
 
 ---
 
@@ -395,8 +404,9 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 
 - FK إلى UserManagement أو Identity أو Administration.
 - FK عكسي من LoadAwards.ReversalRequestId إلى LoadReversalRequests.
-- حالة PendingEscrow أو حالة سادسة لطلب التراجع.
-- حالة Expired أو AutoCancelled دون قرار وظيفي صريح.
+- حالة PendingEscrow.
+- أي حالة سابعة لطلب التراجع؛ ClosedDueToPaymentTimeout هي الحالة السادسة المعتمدة حصراً لإغلاق النظام عند PaymentTimeout.
+- حالة Expired أو AutoCancelled؛ يستخدم الاسم المعتمد ClosedDueToPaymentTimeout فقط.
 - جدول منفصل لكل رد أو قرار؛ تاريخ الطلب الحالي يكفي للحالات المعتمدة في v1.
 - جدول AdminAuditLog موازٍ؛ يستخدم السجل المشترك.
 - بيانات المحافظ أو Ledger أو Escrow أو التعويض المالي.
