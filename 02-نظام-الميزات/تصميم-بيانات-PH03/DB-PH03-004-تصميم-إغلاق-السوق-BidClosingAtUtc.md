@@ -23,7 +23,10 @@
 5. العروض تُقدم وتُعدل بقفل `SELECT ... FOR SHARE` على PublishingCycle أولاً، ثم قفل صف Bid عند وجوده؛ يمنع ذلك اختناق جميع الناقلين على تحديث حصري متكرر لصف الدورة.
 6. يستخدم `clock_timestamp()` للفحص الحاسم بعد الحصول على القفل. يمكن استخدام `statement_timestamp()` أو `now()` للبحث الأولي المدعوم بالفهرس فقط.
 7. لا يحدث تحديث جماعي لصفوف Bids عند إغلاق الدورة؛ تبقى العروض ومراجعاتها محفوظة للقراءة والتاريخ.
-8. `Superseded` مرشح هندسي لإغلاق دورة قديمة بسبب Material Edit، وليس حالة مثبتة. يظل CHECK الشامل لقيم Status مفتوحاً حتى حسم DEC-BE-001 §9.2.
+8. يمتلك `PublishingCycle.Status` دورة حياة مستقلة عن `Loads.Status`؛ لا يعاد استخدام حالة الحمولة لتغيير تاريخ دورة نشر سابقة عند إعادة النشر.
+9. حالات الدورة غير النهائية هي `Active` و`Suspended`، وكلتاهما تتطلب `ClosedAtUtc IS NULL`.
+10. الحالات النهائية المعتمدة هي `BiddingExpired` و`BiddingClosed` و`Awarded` و`AdminClosed` و`Superseded`، وكلها تتطلب `ClosedAtUtc IS NOT NULL`.
+11. لا تضيف هذه القيم أي حالات جديدة إلى `Loads.Status`؛ تظل حالة الحمولة مستقلة وفق DEC-BE-001 §9.1.
 
 ## 2. الأعمدة الكاملة — 17 عموداً
 
@@ -34,7 +37,7 @@
 | 1 | PublishingCycleId | uuid | NOT NULL | PK؛ معرف الدورة |
 | 2 | LoadId | uuid | NOT NULL | مرجع الحمولة المالكة؛ FK وفق حد الملكية المعتمد |
 | 3 | CycleNumber | integer | NOT NULL | رقم متزايد لكل حمولة؛ يبدأ من 1 |
-| 4 | Status | text | NOT NULL | حالة دورة النشر؛ لا Native ENUM ولا CHECK شامل نهائي قبل إغلاق المصفوفة |
+| 4 | Status | text | NOT NULL | حالة دورة النشر المستقلة عن Loads.Status؛ القيم السبع المعتمدة موضحة في القسم 3.3؛ text مع CHECK شامل للقيم المعتمدة عند التنفيذ، لا Native ENUM |
 | 5 | PublishedAtUtc | timestamptz | NOT NULL | وقت النشر الفعلي UTC |
 | 6 | CreatedAtUtc | timestamptz | NOT NULL | وقت إنشاء سجل الدورة UTC |
 | 7 | PricingMode | text | NOT NULL | OpenBidding أو FixedPriceInstantBook |
@@ -86,9 +89,10 @@
 
 **القاعدة المنطقية للقيد:**
 - إذا كانت `Status` تساوي `Active` أو `Suspended`، فيجب أن يكون `ClosedAtUtc = NULL`.
-- إذا كانت `Status` تساوي `BiddingExpired` أو `BiddingClosed` أو `Awarded`، فيجب أن يكون `ClosedAtUtc` غير NULL.
+- إذا كانت `Status` تساوي `BiddingExpired` أو `BiddingClosed` أو `Awarded` أو `AdminClosed` أو `Superseded`، فيجب أن يكون `ClosedAtUtc` غير NULL.
+- يجب أن تنتمي `Status` إلى مصفوفة الحالات المعتمدة في القسم 3.3؛ ولا تمثل هذه القيم حالات جديدة في `Loads.Status`.
 
-القيم `Active` و`Suspended` تتطلب `ClosedAtUtc IS NULL`. القيم `BiddingExpired` و`BiddingClosed` و`Awarded` تتطلب `ClosedAtUtc IS NOT NULL` وفق نطاق هذا القرار. إدراج `Awarded` هنا يعكس إغلاق المنافسة عند الترسية الموحدة التي يملكها PH04؛ لا يعني نقل ملكية الترسية إلى PH03.
+القيم `Active` و`Suspended` تتطلب `ClosedAtUtc IS NULL`. القيم النهائية الخمس `BiddingExpired` و`BiddingClosed` و`Awarded` و`AdminClosed` و`Superseded` تتطلب `ClosedAtUtc IS NOT NULL`. `Awarded` نتيجة ترسية يملكها PH04، و`AdminClosed` و`Superseded` حالتا دورة نشر فقط؛ ولا تضيف أي منها قيمة إلى `Loads.Status`.
 
 **ج. قيد زمن الإغلاق — جديد**
 
@@ -102,13 +106,28 @@
 
 **القاعدة المنطقية للقيد:** يجب أن تكون قيمة `ConcurrencyVersion` أكبر من أو تساوي 1.
 
-### 3.3 ما لا يحسمه CHECK الحالي
+### 3.3 مصفوفة PublishingCycle.Status المعتمدة
 
-- لا يفرض هذا القرار قائمة CHECK شاملة لقيم `Status`؛ تبقى مصفوفة الحالات النهائية مفتوحة وفق DEC-BE-001 §9.2.
-- توجد نقطة مواءمة إلزامية قبل إغلاق PH03: كتاب دورة الحياة وPH02-F04 يصرحان بفصل `Loads.Status` عن `PublishingCycles.Status`، ويثبتان صراحةً `PublishingCycles.Status = Active/Suspended` في سياق التعليق، بينما يذكران `BiddingClosed` و`BiddingExpired` و`Awarded` كحالات/نتائج في دورة حياة الحمولة. لذلك يجب تثبيت ما إذا كانت هذه القيم الثلاث ستسجل أيضاً على `PublishingCycle.Status` أم ستبقى على `Loads.Status` مع حالة دورة مستقلة؛ لا يكفي افتراض التطابق بين المحورين.
-- `Superseded` مرشح هندسي لحالة دورة أغلقت بسبب Material Edit. لا تضاف إلى CHECK أعلاه الآن؛ وعند اعتمادها صراحةً يجب إضافتها إلى مجموعة الحالات التي تستوجب `ClosedAtUtc IS NOT NULL`.
-- لا تصنف دورة Material Edit تلقائياً على أنها `BiddingClosed` أو `BiddingExpired`.
-- لا يفترض هذا القرار أن `Awarded` هي الحالة الوحيدة الممكنة لكل محور من محاور Load؛ المقصود هنا قيمة PublishingCycle.Status التي يستخدمها انتقال الترسية وفق مصفوفة PH04 المعتمدة.
+اعتمد مالك المنتج دورة حياة مستقلة تماماً عن `Loads.Status`، حفاظاً على تاريخ كل دورة نشر وعدم تغيير حالة الدورة السابقة عند إعادة النشر.
+
+| القيمة | التصنيف | ClosedAtUtc | سبب/مالك الانتقال |
+|---|---|---|---|
+| `Active` | غير نهائية | NULL | دورة منشورة تستقبل العمليات وفق PricingMode |
+| `Suspended` | غير نهائية | NULL | تعليق دورة النشر وفق PH02-F04 أو أسباب التعليق النشطة |
+| `BiddingExpired` | نهائية | NOT NULL | انتهاء الموعد تلقائياً دون ترسية؛ BR-26 |
+| `BiddingClosed` | نهائية | NOT NULL | إغلاق يدوي من مالك الحمولة قبل الموعد؛ BR-27 |
+| `Awarded` | نهائية | NOT NULL | إغلاق الدورة بالترسية الموحدة التي يملكها PH04 |
+| `AdminClosed` | نهائية | NOT NULL | إغلاق إداري استثنائي لحمولة Outbound قبل Awarded؛ BR-109–BR-110 |
+| `Superseded` | نهائية | NOT NULL | إغلاق الدورة السابقة/المعلقة بسبب Material Edit وإنشاء دورة نشر جديدة؛ DEC-BE-001 §5.14 |
+
+هذه القيم تخص `PublishingCycle.Status` حصراً. لا تضيف حالات إلى `Loads.Status` ولا تستبدل مصفوفتها المستقلة المحكومة بـDEC-BE-001 §9.1. عند إعادة النشر بعد دورة منتهية، تبقى الدورة القديمة في حالتها النهائية و`ClosedAtUtc` الأصلي، وتعود الحمولة إلى `Loads.Status = Published` مع إنشاء دورة جديدة `Active` و`CycleNumber` تالٍ.
+
+### 3.4 حدود المصفوفة
+
+- لا توجد حالة `PendingEscrow` في `PublishingCycle.Status`؛ بعد `Awarded` تكون الدورة نهائية وتظل مهلة الضمان ضمن PH05 دون إضافة حالة وسيطة للدورة.
+- لا يغير `PaymentTimeout` حالة الدورة `Awarded` إلى `PaymentExpired`؛ `PaymentExpired` حالة حمولة وفق DEC-BE-001 §5.16 و§9.1، وتظل دورة الترسية السابقة محفوظة `Awarded`.
+- `AdminClosed` لا يساوي `BiddingClosed`: الأول إغلاق إداري استثنائي لـOutbound، والثاني إغلاق يدوي من مالك الحمولة.
+- `Superseded` لا يساوي `BiddingClosed` أو `BiddingExpired`؛ إنه إغلاق استبدال بسبب Material Edit.
 
 ## 4. الفهارس
 
@@ -151,16 +170,17 @@
 
 ### 6.1 حالات التشغيل والإغلاق
 
-| الحالة | المعنى في هذا القرار | ClosedAtUtc | تدخل الفهرس الجزئي؟ |
+| الحالة | المعنى | ClosedAtUtc | تدخل الفهرس الجزئي؟ |
 |---|---|---|---|
-| Active | دورة منشورة تستقبل العروض عندما تكون OpenBidding | NULL | نعم |
-| Suspended | دورة معلقة وفق PH02؛ لا تستقبل عروضاً | NULL | نعم |
-| BiddingClosed | أغلق الشاحن المزايدة يدوياً قبل موعدها | NOT NULL | لا |
-| BiddingExpired | انتهى موعد المزايدة دون إغلاق يدوي/ترسية سابقة | NOT NULL | لا |
-| Awarded | أغلقت المنافسة بسبب الترسية الموحدة المملوكة لـPH04 | NOT NULL | لا |
-| Superseded | مرشح هندسي لإغلاق دورة قديمة بعد Material Edit | مستقبلاً NOT NULL إذا اعتمد | غير مثبت؛ يخضع لمصفوفة الحالات |
+| Active | دورة منشورة تستقبل العمليات وفق PricingMode | NULL | نعم |
+| Suspended | دورة معلقة وفق PH02؛ لا تستقبل تقديم/تعديل العروض أو الحجز | NULL | نعم |
+| BiddingExpired | انتهاء تلقائي دون ترسية | NOT NULL | لا |
+| BiddingClosed | إغلاق يدوي من مالك الحمولة | NOT NULL | لا |
+| Awarded | إغلاق المنافسة بالترسية الموحدة PH04 | NOT NULL | لا |
+| AdminClosed | إغلاق إداري استثنائي لـOutbound | NOT NULL | لا |
+| Superseded | استبدال الدورة بسبب Material Edit | NOT NULL | لا |
 
-الجدول يوضح الحالات ذات الصلة بهذا القرار، ولا يمثل قائمة Status شاملة أو اعتماداً نهائياً لكل حالات الدورة.
+هذه هي المصفوفة المعتمدة لـ`PublishingCycle.Status`، ولا تمثل مصفوفة `Loads.Status`.
 
 ### 6.2 الإغلاق اليدوي بواسطة Shipper
 
@@ -305,12 +325,15 @@
 | TC-05 | FixedPriceInstantBook مع BidClosingAtUtc = NULL | يقبل |
 | TC-06 | FixedPriceInstantBook مع BidClosingAtUtc غير NULL | يرفضه CHECK |
 | TC-07 | Status Active أو Suspended مع ClosedAtUtc غير NULL | يرفضه CHECK |
-| TC-08 | Status BiddingClosed/BiddingExpired/Awarded مع ClosedAtUtc = NULL | يرفضه CHECK |
+| TC-08 | Status BiddingClosed/BiddingExpired/Awarded/AdminClosed/Superseded مع ClosedAtUtc = NULL | يرفضه CHECK |
+| TC-08A | Status خارج القيم السبع المعتمدة | يرفضه CHECK الخاص بمصفوفة Status |
 | TC-09 | ClosedAtUtc قبل PublishedAtUtc | يرفضه CHECK |
 | TC-10 | ConcurrencyVersion أقل من 1 | يرفضه CHECK |
 | TC-11 | وجود دورة Active للحمولة ثم إنشاء دورة ثانية | يمنعه الفهرس الجزئي |
 | TC-12 | وجود دورة Suspended للحمولة ثم إنشاء دورة ثانية | يمنعه الفهرس الجزئي |
-| TC-13 | وجود دورة BiddingClosed أو BiddingExpired ثم إعادة نشر جديدة عبر PH02 | يسمح بدورة جديدة برقم أعلى |
+| TC-13 | وجود دورة BiddingClosed أو BiddingExpired ثم إعادة نشر جديدة عبر PH02 | يسمح بدورة جديدة برقم أعلى، مع بقاء حالة الدورة القديمة وClosedAtUtc دون تغيير |
+| TC-13A | إعادة نشر حمولة انتهت دورتها الأولى بـBiddingExpired | تعود Loads.Status إلى Published وتنشأ دورة ثانية Active؛ تبقى الدورة الأولى BiddingExpired تاريخياً |
+| TC-13B | إغلاق Outbound إدارياً قبل Awarded | تصبح PublishingCycle.Status = AdminClosed، ويظل السبب والمنفذ في AdminAuditLog |
 | TC-14 | التقاط المجدول للدورات المستحقة على دفعات مع عاملين | FOR UPDATE SKIP LOCKED يمنع معالجة الصف نفسه بالتوازي |
 | TC-15 | بدأ transaction قبل الموعد وانتظر القفل حتى بعده | clock_timestamp بعد القفل يرفض الإغلاق/الكتابة وفق الشرط الحاسم |
 | TC-16 | Bid جديد بعد الموعد وقبل تشغيل المجدول | يرفض رغم Status=Active |
@@ -341,11 +364,11 @@
 
 | الرمز | المسألة | الحالة |
 |---|---|---|
-| PH03-004-OPEN-01 | المصفوفة الشاملة لقيم PublishingCycle.Status وعلاقاتها بجميع حالات Load | OPEN وفق DEC-BE-001 §9.2 |
-| PH03-004-OPEN-02 | اعتماد Superseded كحالة صريحة لإغلاق الدورة بسبب Material Edit | مرشح هندسي فقط؛ لا يضاف إلى CHECK قبل القرار |
+| PH03-004-OPEN-01 | المصفوفة الشاملة لقيم PublishingCycle.Status وعلاقاتها بجميع حالات Load | CLOSED — اعتمدت دورة مستقلة بسبع قيم؛ لا تضاف الحالات النهائية إلى Loads.Status |
+| PH03-004-OPEN-02 | اعتماد Superseded كحالة صريحة لإغلاق الدورة بسبب Material Edit | CLOSED — حالة نهائية معتمدة وتتطلب ClosedAtUtc IS NOT NULL |
 | PH03-004-OPEN-03 | مواءمة إحالة اختبار TC-40 التاريخية من BiddingDeadlineUtc إلى BidClosingAtUtc | CLOSED — تم توحيد الاسم في كتاب دورة حياة الحمولة؛ لا يوجد عمود ثانٍ |
-| PH03-004-OPEN-04 | الحالة الفيزيائية النهائية لإغلاق Outbound الإداري، بما فيها القيمة النهائية في PublishingCycle.Status وشرط ClosedAtUtc المقابل | الاسم والحالة النهائية غير محسومين في المصدر؛ لا تستخدم BiddingClosed/BiddingExpired افتراضاً لهذا المسار | DEC-BE-001 §9.2 |
-| PH03-004-OPEN-05 | التمييز بين حالات Loads.Status وحالات PublishingCycle.Status عند BiddingClosed/BiddingExpired/Awarded | كتاب الدورة وPH02-F04 يثبتان الفصل بين المحورين؛ يلزم تحديد القيم التي تخص كل جدول قبل تثبيت CHECK النهائي | PH03 Integration Review مع PH04 وفق DEC-BE-001 §9.2 |
+| PH03-004-OPEN-04 | الحالة الفيزيائية النهائية لإغلاق Outbound الإداري | CLOSED — PublishingCycle.Status = AdminClosed وClosedAtUtc NOT NULL؛ السبب والمنفذ في AdminAuditLog |
+| PH03-004-OPEN-05 | التمييز بين حالات Loads.Status وحالات PublishingCycle.Status | CLOSED — PublishingCycle لها المصفوفة المستقلة ذات سبع قيم؛ Loads.Status تبقى وفق §9.1 |
 | PH03-004-OPEN-06 | عقد إشعارات الإغلاق الإداري لـOutbound | BR-110 يوجب إشعار الشريك المنشئ وجميع أصحاب العروض؛ التنفيذ عبر Communication/Notification Log المشترك، وتفاصيل القنوات وإعادة المحاولة ليست جزءاً من هذا الجدول | PH03/Communication قبل التنفيذ |
 
 ### 11.2 المراجع
@@ -366,6 +389,6 @@
 
 ## 12. حالة الجاهزية
 
-التصميم الفيزيائي لـDB-PH03-004 معتمد توثيقياً، لكن لا يعني ذلك إغلاق PH03 بالكامل. يجب إكمال المراجعة التكاملية للمرحلة الثالثة، وحسم أي تعارض مع PH01/PH02/PH04، ثم مراجعة سجل الكيانات المركزي. لا يبدأ PH04 قبل اكتمال PH03 Integration Review وموافقة مالك المنتج على الانتقال.
+التصميم الفيزيائي لـDB-PH03-004 ومصفوفة PublishingCycle.Status ذات القيم السبع معتمدان توثيقياً. أُغلقت المراجعة التكاملية لـPH03 بعد التحقق من الفصل بين دورة النشر وحالة الحمولة، واستقلال السجلات التاريخية عند إعادة النشر، وحدود PH04/PH05/PH06. البنود المؤجلة للمراجعة الشاملة النهائية موضحة في القسم 11. لا DDL ولا EF Core Migrations ولا تقسيم Schemas في هذه المرحلة.
 
 لا DDL ولا EF Core Migrations ولا تقسيم Schemas في هذه المرحلة.
