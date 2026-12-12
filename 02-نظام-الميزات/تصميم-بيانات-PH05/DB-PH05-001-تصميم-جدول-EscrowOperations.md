@@ -136,6 +136,9 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 | TimedOut | انتهت المهلة دون حجز صالح مثبت قبل الموعد النهائي | انتهاء مهلة |
 | CompensationPending | يوجد حجز فعلي يجب عكسه، ولم يكتمل التعويض بعد | معالجة تعويض |
 | Compensated | ثبت العكس المالي بقيد Ledger ناجح | نهائية |
+| DispositionPending | اعتمد إنهاء الترسية وأحيل مصير الضمان إلى Finance | انتظار تنفيذ التصرف |
+| DispositionProcessing | يجري تنفيذ التخصيصات والقيد المالي النهائي | معالجة مالية |
+| Dispositioned | اكتمل التصرف المالي وثبت قيد EscrowDisposition في Ledger | نهائية مالية |
 
 ### 4.1 الانتقالات المسموحة
 
@@ -150,8 +153,11 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 - TimedOut → CompensationPending: وصول إثبات Ledger Commit متأخر لحجز حدث بعد انتهاء المهلة أو لم يصل إشعاره إلا لاحقاً؛ لا تعاد الترسية.
 - Held → CompensationPending: قررت Saga أن فشلاً لاحقاً يتطلب عكس الحجز الناجح وفق قواعد العمل المعتمدة.
 - CompensationPending → Compensated: نجح Ledger Commit للعكس وتم التحقق منه.
+- Held → DispositionPending: ثبت قرار SuperAdmin بإنهاء الترسية مع التسوية المالية وقبل Finance الإحالة.
+- DispositionPending → DispositionProcessing: اجتازت التخصيصات Allocation Finalization Gate وبدأ التنفيذ.
+- DispositionProcessing → Dispositioned: ثبت Ledger Commit من النوع EscrowDisposition واكتملت التخصيصات في المعاملة المالية المتسقة.
 
-لا يسمح بالانتقال من TimedOut إلى Held، ولا من CompensationPending إلى Held، ولا من Compensated إلى أي حالة أخرى. لا توجد حالات Released أو Settled هنا؛ تعالج في PH08.
+لا يسمح بالانتقال من TimedOut إلى Held، ولا من CompensationPending إلى Held، ولا من Compensated أو Dispositioned إلى أي حالة أخرى. لا توجد حالات Released أو Settled هنا؛ تعالج في PH08. ولا يخلط مسار التصرف مع مسار التعويض.
 
 ### 4.2 مسارا CompensationPending
 
@@ -203,7 +209,7 @@ stateDiagram-v2
 ### 5.1 حالة EscrowStatus
 
 يسمح حصراً بالقيم:
-AwaitingConfirmation, AwaitingFunds, HoldProcessing, Held, TimedOut, CompensationPending, Compensated.
+AwaitingConfirmation, AwaitingFunds, HoldProcessing, Held, TimedOut, CompensationPending, Compensated, DispositionPending, DispositionProcessing, Dispositioned.
 
 تخزن الحالة كنص text، ويستخدم EF Core HasConversion<string>()، مع CHECK يطابق هذه القيم.
 
@@ -220,7 +226,7 @@ AwaitingConfirmation, AwaitingFunds, HoldProcessing, Held, TimedOut, Compensatio
 
 - ConfirmedByActorUserId وConfirmedAtUtc إما كلاهما NULL أو كلاهما NOT NULL.
 - AwaitingConfirmation يتطلب الحقلين NULL.
-- AwaitingFunds وHoldProcessing وHeld وCompensationPending وCompensated تتطلب الحقلين NOT NULL.
+- AwaitingFunds وHoldProcessing وHeld وCompensationPending وCompensated وDispositionPending وDispositionProcessing وDispositioned تتطلب الحقلين NOT NULL.
 - TimedOut يسمح بكلا الاحتمالين: قد تنتهي المهلة قبل تأكيد المالك أو بعد تأكيده.
 - إذا كان HoldLedgerCommitId NOT NULL فيجب أن يكون ConfirmedByActorUserId وConfirmedAtUtc NOT NULL.
 - لا يعني وجود التأكيد أن الحجز المالي نجح.
@@ -238,6 +244,9 @@ AwaitingConfirmation, AwaitingFunds, HoldProcessing, Held, TimedOut, Compensatio
 | TimedOut | NOT NULL |
 | CompensationPending | NULL أو NOT NULL |
 | Compensated | NULL أو NOT NULL |
+| DispositionPending | NULL |
+| DispositionProcessing | NULL |
+| Dispositioned | NULL |
 
 التفسير:
 - CompensationPending القادمة من TimedOut تحتفظ بـTimedOutAtUtc NOT NULL.
@@ -249,7 +258,7 @@ AwaitingConfirmation, AwaitingFunds, HoldProcessing, Held, TimedOut, Compensatio
 
 - HoldLedgerCommitId وHeldAtUtc إما كلاهما NULL أو كلاهما NOT NULL.
 - Held يتطلب وجودهما.
-- CompensationPending وCompensated تتطلب وجودهما.
+- CompensationPending وCompensated وDispositionPending وDispositionProcessing وDispositioned تتطلب وجودهما.
 - TimedOut يسمح بوجودهما معاً أو NULL معاً؛ وجودهما في TimedOut يعني أن Ledger أثبت الحجز المتأخر، ويجب أن ينتقل الصف إلى CompensationPending ضمن معالجة ذرية/متسقة.
 - AwaitingConfirmation وAwaitingFunds وHoldProcessing لا تسمح بوجودهما.
 - لا يقبل HoldLedgerCommitId دون تحقق Finance من قيد Ledger ناجح ونهائي.
@@ -259,6 +268,7 @@ AwaitingConfirmation, AwaitingFunds, HoldProcessing, Held, TimedOut, Compensatio
 - CompensationLedgerCommitId وCompensatedAtUtc إما كلاهما NULL أو كلاهما NOT NULL.
 - CompensationPending يتطلب كليهما NULL.
 - Compensated يتطلب كليهما NOT NULL.
+- DispositionPending وDispositionProcessing وDispositioned تتطلب كليهما NULL؛ التصرف لا يستخدم إثبات التعويض.
 - جميع الحالات الأخرى تتطلب كليهما NULL.
 - CompensationSagaId وCompensationRequestedAtUtc كلاهما NULL قبل بدء التعويض، وكلاهما NOT NULL في CompensationPending وCompensated.
 - لا يسمح بتغيير CompensationSagaId بعد إنشائه.
@@ -650,3 +660,14 @@ builder.HasIndex(x => new { x.UpdatedAtUtc, x.EscrowOperationId })
 يعتمد هذا التصميم ملكية Finance، مساري التعويض، تصحيح TimedOutAtUtc، OwnerWalletId الإلزامي، الفهارس الجزئية، تكامل EF Core/Npgsql، وسيناريوهات القبول AC-01 إلى AC-06.
 
 هذا الاعتماد وثائقي/تصميمي فقط؛ لا يعني أن التنفيذ البرمجي أو DDL أو EF Core Migrations أو PostgreSQL Schemas قد بدأت أو أصبحت مسموحة. تظل هذه الخطوات محظورة حتى اكتمال PH09 والمراجعة التكاملية النهائية PH01–PH09.
+
+
+---
+
+## ملحق تكاملي — DB-PH05-005: حالات التصرف في الضمان
+
+- أضيفت الحالات DispositionPending وDispositionProcessing وDispositioned إلى EscrowStatus دون إضافة أعمدة؛ يظل الجدول 23 عموداً.
+- المسار المعتمد: Held → DispositionPending → DispositionProcessing → Dispositioned.
+- لا يضاف DispositionLedgerCommitId إلى EscrowOperations؛ المرجع الوحيد هو EscrowDispositionOperations.LedgerCommitId إلى LedgerCommits.LedgerCommitId بعلاقة داخلية ON DELETE RESTRICT.
+- لا يجوز تحويل Compensated إلى Dispositioned أو العكس. Finance يتحقق من CommitType=EscrowDisposition؛ المفتاح الأجنبي وحده لا يثبت نوع القيد.
+- لا Cross-Module FKs ولا DDL/Migrations/Schemas في هذه المرحلة.
