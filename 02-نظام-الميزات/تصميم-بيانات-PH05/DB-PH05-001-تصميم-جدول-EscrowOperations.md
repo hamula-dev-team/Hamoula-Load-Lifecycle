@@ -105,7 +105,7 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 | LoadAwardId | OffersAgreements.LoadAwards.LoadAwardId | عابر للموديولات | لا؛ Logical UUID مع UNIQUE |
 | OwnerAccountId | UserManagement Account | عابر للموديولات | لا؛ Logical UUID |
 | ConfirmedByActorUserId | Identity ActorUser | عابر للموديولات | لا؛ Logical UUID |
-| OwnerWalletId | Finance Wallet | داخل Finance | نعم، يؤجل حتى اعتماد تصميم Wallet؛ ON DELETE RESTRICT |
+| OwnerWalletId | Wallets.WalletId | داخل Finance | نعم؛ FK فيزيائي معتمد وفق DB-PH05-002، ON DELETE RESTRICT |
 | HoldLedgerCommitId | Finance Ledger Commit | داخل Finance | نعم، يؤجل حتى اعتماد تصميم Ledger؛ ON DELETE RESTRICT |
 | CompensationLedgerCommitId | Finance Ledger Commit | داخل Finance | نعم، يؤجل حتى اعتماد تصميم Ledger؛ ON DELETE RESTRICT |
 | CompensationSagaId | Finance Saga | داخل Finance | يحدد الربط الفيزيائي عند تصميم Saga؛ معرف ثابت |
@@ -115,9 +115,9 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 ### 3.3 الكاردينالية والحذف
 
 - لكل LoadAward عملية Escrow واحدة كحد أقصى: UNIQUE(LoadAwardId).
-- كل عملية Escrow ترتبط بمحفظة Finance واحدة محددة عند الإنشاء.
+- كل عملية Escrow ترتبط بمحفظة Finance واحدة محددة عند الإنشاء عبر FK الفيزيائي EscrowOperations.OwnerWalletId → Wallets.WalletId مع ON DELETE RESTRICT.
 - يجوز أن ترتبط عملية الضمان بقيد حجز واحد فقط، وبقيد تعويض واحد فقط.
-- لا يحذف Wallet أو Ledger Commit المشار إليه في عملية ضمان؛ تستخدم ON DELETE RESTRICT بعد تثبيت الجداول الداخلية.
+- لا تحذف Wallet المشار إليها في عملية ضمان؛ FK الداخلي OwnerWalletId يستخدم ON DELETE RESTRICT وفق DB-PH05-002. وتستخدم مراجع Ledger Commit الداخلية ON DELETE RESTRICT بعد اعتماد DB-PH05-003.
 - لا تستخدم Cascade Delete مع السجلات المالية.
 - لا تنشأ علاقة FK عكسية من LoadAwards إلى EscrowOperations؛ يظل تكامل الحالة بعقد Finance موثوق ومراجع UUID.
 
