@@ -102,14 +102,15 @@
 
 ### 3.2 CommitType الموحد
 
-القيم الخمس في v1، وتكتب حرفياً دون Hold أو Compensation كقيم مخزنة:
+القيم الست في v1، وتكتب حرفياً دون Hold أو Compensation كقيم مخزنة:
 - EscrowHold
 - EscrowCompensation
+- EscrowDisposition
 - WalletCredit
 - WalletDebit
 - WalletAdjustment
 
-HoldLedgerCommitId يجب أن يشير إلى EscrowHold، وCompensationLedgerCommitId إلى EscrowCompensation. يتحقق Finance أيضاً من توافق SourceOperationType وSourceOperationId.
+HoldLedgerCommitId يجب أن يشير إلى EscrowHold، وCompensationLedgerCommitId إلى EscrowCompensation، وEscrowDispositionOperations.LedgerCommitId إلى EscrowDisposition. يتحقق Finance أيضاً من توافق SourceOperationType وSourceOperationId.
 
 ### 3.3 Idempotency وAC-06
 
@@ -343,3 +344,15 @@ CommitType موحد حرفياً: EscrowHold وEscrowCompensation وWalletCredit
 - أي إضافة إلى أنواع Commit أو العملات أو طبيعة الحسابات تتطلب قراراً موثقاً ومراجعة أثر.
 
 **DB-PH05-003 — LedgerAccounts (12) + LedgerCommits (19) + LedgerEntries (12): DESIGN APPROVED; INTEGRATION REVIEW DOCUMENTED.**
+
+
+---
+
+## ملحق تكاملي — DB-PH05-005: CommitType EscrowDisposition
+
+- أضيفت القيمة EscrowDisposition إلى LedgerCommits.CommitType.
+- تستخدم حصراً لإثبات التصرف النهائي في الضمان وفق قرار SuperAdmin بإنهاء الترسية والتسوية المالية.
+- لا تستبدل EscrowCompensation؛ فالتعويض التقني عن حجز يجب عكسه مسار مستقل.
+- يظل القيد Posted فقط، Double-Entry، بعملة واحدة، ومتوازناً، مع Idempotency الدائم وRequestHash من bytea بطول 32 بايت.
+- يثبت مرجع القيد في EscrowDispositionOperations.LedgerCommitId، ولا يكرر في EscrowOperations.
+- لا يثبت اكتمال التصرف إلا بعد تطابق التخصيصات مع مبلغ الضمان وربط Ledger Commit الصحيح وتحديث العملية والضمان في المعاملة المالية المتسقة.
