@@ -260,7 +260,7 @@ DeadlineAtUtc في LoadAwards هو الموعد المرجعي الثابت لل
 - يظل طلب التراجع كياناً مستقلاً LoadReversalRequests وفق DEC-BE-001 §5.24 وBR-114–BR-120، وسيصمم في DB-PH04-002.
 - عند اعتماد SuperAdmin النهائي للإلغاء، يحدث سجل LoadAwards إلى Reversed مع ReversedAtUtc وReversalRequestId.
 - يظل AwardedAtUtc ثابتاً ولا يعاد كتابته.
-- لا يضاف FK على ReversalRequestId في DB-PH04-001؛ يبقى UUID منطقياً حتى اعتماد DB-PH04-002 وتثبيت اتجاه الملكية والعلاقة وسلوك الحذف.
+- بعد اعتماد DB-PH04-002، يظل ReversalRequestId UUID مرجعاً منطقياً إلى طلب التراجع المعتمد نهائياً؛ العلاقة الفيزيائية الوحيدة هي LoadReversalRequests.LoadAwardId إلى LoadAwards.LoadAwardId بـON DELETE RESTRICT. لا ينشأ FK عكسي من ReversalRequestId، ويملأ هذا الحقل عند اعتماد SuperAdmin النهائي فقط.
 - موافقة الطرف المقابل وحدها لا تحول LoadAwards إلى Reversed؛ فهي تنقل طلب التراجع إلى مراجعة SuperAdmin وفق §5.24.
 - رفض الطرف المقابل أو SuperAdmin لا يغير AwardStatus من Awarded.
 
@@ -274,7 +274,7 @@ DeadlineAtUtc في LoadAwards هو الموعد المرجعي الثابت لل
 | UserManagement Account | LoadAwards | 1:N | مرجع منطقي | لا |
 | TransportResources Truck | LoadAwards | 1:N اختياري | مرجع منطقي | لا |
 | ActorUser | LoadAwards | 1:N | مرجع منطقي | لا |
-| LoadReversalRequests | LoadAwards | طلب تراجع معتمد واحد مرتبط بالترسية بحسب قواعد المجال | مؤجل لحسم DB-PH04-002 | لا حالياً |
+| LoadAwards | LoadReversalRequests | 1:N تاريخياً، مع طلب نشط واحد كحد أقصى | FK داخلي من LoadReversalRequests.LoadAwardId إلى LoadAwards.LoadAwardId؛ ReversalRequestId مرجع منطقي عكسي إلى الطلب المعتمد فقط | نعم لاتجاه الابن إلى الأب؛ لا FK عكسي |
 | Finance Escrow | LoadAwards | ارتباط مالي وفق عقد PH05 | مرجع منطقي | لا |
 
 ملاحظة: قيد UNIQUE(LoadId, PublishingCycleId) يجعل لكل دورة نشر سجلاً واحداً كحد أقصى، وقيد Awarded الجزئي يضمن عدم وجود ترسيتين فعالتين على LoadId نفسه.
@@ -344,7 +344,7 @@ ConcurrencyVersion يبدأ من 1 ويزيد عند كل تحديث ناجح. �
 
 1. **قيد UNIQUE داخل الدورة:** تم حسمه واعتماده: UNIQUE (LoadId, PublishingCycleId) يمنع أكثر من ترسية واحدة للحمولة داخل PublishingCycle نفسها. يسمح بسجل جديد في دورة نشر لاحقة، مع بقاء السجلات التاريخية.
 2. **قيد الترسية الفعالة:** UX_LoadAwards_OneAwardedPerLoad يمنع أكثر من Awarded واحدة للحمولة عبر جميع دورات النشر.
-3. **ReversalRequestId:** يبقى مرجعاً منطقياً UUID دون FK. يحسم DB-PH04-002 نموذج الطلب وملكيته وعلاقته واتجاه الربط وسلوك الحذف قبل أي قرار FK لاحق.
+3. **ReversalRequestId:** حسم DB-PH04-002 العلاقة: FK داخلي من LoadReversalRequests.LoadAwardId إلى LoadAwards.LoadAwardId بـON DELETE RESTRICT؛ يظل ReversalRequestId في LoadAwards مرجعاً منطقياً إلى الطلب المعتمد نهائياً، دون FK عكسي أو تغيير مادي في أعمدة LoadAwards.
 4. **Finance:** يحدد PH05 عقد EscrowSettingsSnapshot وLedger Commit والاستعلام الموثوق عن النتيجة والعكس المالي المتأخر؛ لا تضخم LoadAwards.
 5. **مصفوفة حالات PublishingCycle:** تستخدم الحالة النهائية المعتمدة في DB-PH03-004 عند Awarded، ولا يعاد فتح الدورة القديمة بعد PaymentExpired.
 6. **No DDL / No Migrations / No Schemas:** تؤجل جميعها إلى ما بعد PH09 والمراجعة التكاملية الشاملة.
