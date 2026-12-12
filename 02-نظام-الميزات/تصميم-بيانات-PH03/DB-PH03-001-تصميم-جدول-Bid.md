@@ -44,6 +44,7 @@
 4. لا يحدد هذا القرار varchar(n) لحقول النص؛ حدود الإدخال والتحقق من الطول توثق في عقد API.
 5. OfferedAmount من numeric(20,4)، ويستخدم EF Core/Npgsql: decimal مع HasPrecision(20,4). يتحقق Backend من عدد المنازل العشرية المسموح به وفق عملة الدورة وكتالوج العملات.
 6. لا يضاف CurrencyCode إلى Bids؛ العملة الوحيدة المعتمدة للعرض هي PublishingCycle.LoadCurrency.
+7. SelectedTruckId حقل nullable على مستوى الجدول، لكن قواعد BR-150/BR-151 تفرض قيمة فعلية لسائق IndependentDriver بعد اختيار المركبة أو تحديدها تلقائياً عند وجود مركبة مؤهلة واحدة؛ ويبقى NULL لمسار TransportPartner.
 
 ## 3. المفاتيح والقيود
 
@@ -124,7 +125,7 @@
 - يسمح بتعديل TruckTypeId فقط ما دام العرض Pending ودورة المزايدة مفتوحة، ويزيد BidVersion وConcurrencyVersion ويسجل التغيير في BidRevisionHistory.
 - يتحقق Backend لحظياً عبر TransportResources من وجود TruckTypeId وتفعيله وصلاحيته؛ لا ينسخ خصائص الكتالوج ولا ينشئ FK عابراً للموديولات.
 
-## 7.1 SelectedTruckId — اختيار المركبة الفعلية وفق BR-150 وBR-151
+### 7.1 SelectedTruckId — اختيار المركبة الفعلية وفق BR-150 وBR-151
 
 - SelectedTruckId يختلف عن TruckTypeId: لا يجوز استخدام نوع الشاحنة بديلاً عن معرف المركبة الفعلية.
 - إذا كان مقدم العرض IndependentDriver ولديه مركبة مؤهلة واحدة، يحدد Backend تلك المركبة تلقائياً ويحفظ معرفها في SelectedTruckId.
