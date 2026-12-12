@@ -106,11 +106,11 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 | OwnerAccountId | UserManagement Account | عابر للموديولات | لا؛ Logical UUID |
 | ConfirmedByActorUserId | Identity ActorUser | عابر للموديولات | لا؛ Logical UUID |
 | OwnerWalletId | Wallets.WalletId | داخل Finance | نعم؛ FK فيزيائي معتمد وفق DB-PH05-002، ON DELETE RESTRICT |
-| HoldLedgerCommitId | Finance Ledger Commit | داخل Finance | نعم، يؤجل حتى اعتماد تصميم Ledger؛ ON DELETE RESTRICT |
-| CompensationLedgerCommitId | Finance Ledger Commit | داخل Finance | نعم، يؤجل حتى اعتماد تصميم Ledger؛ ON DELETE RESTRICT |
+| HoldLedgerCommitId | LedgerCommits.LedgerCommitId | داخل Finance | FK داخلي، ON DELETE RESTRICT؛ يجب أن يكون CommitType = EscrowHold |
+| CompensationLedgerCommitId | LedgerCommits.LedgerCommitId | داخل Finance | FK داخلي، ON DELETE RESTRICT؛ يجب أن يكون CommitType = EscrowCompensation |
 | CompensationSagaId | Finance Saga | داخل Finance | يحدد الربط الفيزيائي عند تصميم Saga؛ معرف ثابت |
 
-لا تنشأ Cross-Module Foreign Keys ولا Cross-Schema FKs. لا تُسمى Schemas الآن؛ تحديدها مؤجل إلى ما بعد PH09.
+تثبت علاقتا Ledger الداخليتان: HoldLedgerCommitId → LedgerCommits.LedgerCommitId وCompensationLedgerCommitId → LedgerCommits.LedgerCommitId، وكلتاهما ON DELETE RESTRICT. يظل CommitType مطابقاً للمرجع (EscrowHold أو EscrowCompensation) وفق تحقق Finance؛ FK لا يفرض نوع القيد. لا تنشأ Cross-Module FKs ولا Cross-Schema FKs، ولا تُسمى Schemas قبل PH09.
 
 ### 3.3 الكاردينالية والحذف
 
@@ -496,7 +496,7 @@ OwnerWalletId NOT NULL عند إنشاء EscrowOperations.
 - ConcurrencyVersion يستخدم IsConcurrencyToken()، ويزيده التطبيق صراحةً مرة واحدة لكل تحديث ناجح؛ لا يعتمد على Trigger غير موثق.
 - الفهارس الجزئية تستخدم HasFilter().
 - أسماء الفهارس تثبت عبر HasDatabaseName().
-- OwnerWalletId يربط فعلياً بـWallets.WalletId داخل Finance وفق DB-PH05-002؛ مراجع Ledger Commit الداخلية تستكمل بعد اعتماد DB-PH05-003. لا تنشأ Cross-Module FKs.
+- OwnerWalletId يربط فعلياً بـWallets.WalletId داخل Finance وفق DB-PH05-002؛ مراجع Ledger Commit الداخلية معتمدة وفق DB-PH05-003. لا تنشأ Cross-Module FKs.
 
 ### 13.3 مثال Mapping توضيحي غير تنفيذي
 
@@ -630,7 +630,7 @@ builder.HasIndex(x => new { x.UpdatedAtUtc, x.EscrowOperationId })
 | F04-OPEN-04 | CLOSED — DECISION 10 |
 | Released / Settled | مؤجل إلى PH08 |
 | Wallet relation | FK داخلي معتمد إلى Wallets.WalletId وفق DB-PH05-002؛ ON DELETE RESTRICT |
-| Ledger Commit relations | داخل Finance؛ تستكمل في DB-PH05-003 |
+| Ledger Commit relations | FK داخلي إلى LedgerCommits للحجز والتعويض؛ ON DELETE RESTRICT وفق DB-PH05-003 |
 | DDL / Migrations / Schemas | ممنوعة حتى اكتمال PH09 والمراجعة التكاملية النهائية |
 
 ### 15.1 نقاط لاحقة لا تمنع اعتماد هذا الجدول
