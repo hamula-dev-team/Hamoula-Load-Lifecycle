@@ -25,15 +25,16 @@
 | 2 | PublishingCycleId | uuid | NOT NULL | مرجع منطقي إلى PublishingCycle؛ لا Cross-Schema FK |
 | 3 | ProviderAccountId | uuid | NOT NULL | مرجع منطقي إلى حساب مقدم الخدمة المالك للعرض |
 | 4 | TruckTypeId | uuid | NULL | مرجع منطقي اختياري إلى TransportResources؛ إلزامه مشروط بـ CarrierProposed |
-| 5 | OfferedAmount | numeric(20,4) | NOT NULL | يجب أن تكون أكبر من صفر |
-| 6 | Notes | text | NULL | ملاحظات عامة اختيارية |
-| 7 | OperationalTerms | text | NULL | شروط/توضيحات تشغيلية اختيارية |
-| 8 | Status | text | NOT NULL | Backend يضع Pending عند الإنشاء؛ لا يعتمد PostgreSQL ENUM ولا قائمة CHECK نهائية للحالات هنا |
-| 9 | BidVersion | integer | NOT NULL | يبدأ من 1؛ يزيد عند تعديل محتوى العرض التجاري |
-| 10 | ConcurrencyVersion | integer | NOT NULL | يبدأ من 1؛ يزيد عند كل تحديث ناجح لسجل Bid |
-| 11 | CreatedAtUtc | timestamp with time zone | NOT NULL | وقت إنشاء العرض الأولي UTC؛ ثابت |
-| 12 | LastModifiedAtUtc | timestamp with time zone | NULL | NULL قبل أول تعديل فعلي لمحتوى العرض؛ ثم وقت آخر تعديل محتوى |
-| 13 | UpdatedAtUtc | timestamp with time zone | NOT NULL | يساوي CreatedAtUtc عند الإنشاء، ويتغير عند أي تحديث ناجح للسجل |
+| 5 | SelectedTruckId | uuid | NULL | مرجع منطقي إلى المركبة الفعلية المختارة من IndependentDriver وفق BR-151؛ لا Cross-Module FK |
+| 6 | OfferedAmount | numeric(20,4) | NOT NULL | يجب أن تكون أكبر من صفر |
+| 7 | Notes | text | NULL | ملاحظات عامة اختيارية |
+| 8 | OperationalTerms | text | NULL | شروط/توضيحات تشغيلية اختيارية |
+| 9 | Status | text | NOT NULL | Backend يضع Pending عند الإنشاء؛ لا يعتمد PostgreSQL ENUM ولا قائمة CHECK نهائية للحالات هنا |
+| 10 | BidVersion | integer | NOT NULL | يبدأ من 1؛ يزيد عند تعديل محتوى العرض التجاري |
+| 11 | ConcurrencyVersion | integer | NOT NULL | يبدأ من 1؛ يزيد عند كل تحديث ناجح لسجل Bid |
+| 12 | CreatedAtUtc | timestamp with time zone | NOT NULL | وقت إنشاء العرض الأولي UTC؛ ثابت |
+| 13 | LastModifiedAtUtc | timestamp with time zone | NULL | NULL قبل أول تعديل فعلي لمحتوى العرض؛ ثم وقت آخر تعديل محتوى |
+| 14 | UpdatedAtUtc | timestamp with time zone | NOT NULL | يساوي CreatedAtUtc عند الإنشاء، ويتغير عند أي تحديث ناجح للسجل |
 
 ### 2.1 قواعد القيم والتطبيع
 
