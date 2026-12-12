@@ -248,7 +248,7 @@ DeadlineAtUtc في LoadAwards هو الموعد المرجعي الثابت لل
 2. يعيد فحص DeadlineAtUtc باستخدام clock_timestamp() بعد القفل المناسب.
 3. يتحقق من حقيقة Ledger Commit عبر عقد Finance الموثوق؛ عدم وصول إشعار وحده لا يثبت عدم حدوث القيد.
 4. إذا لم يوجد Ledger Commit صالح، يحدث AwardStatus إلى PaymentExpired وPaymentExpiredAtUtc وAwardStatusChangedAtUtc وUpdatedAtUtc، ويزيد ConcurrencyVersion.
-5. ينسق مع مالك Load تحديث Loads.Status إلى PaymentExpired وإنهاء أثر الترسية والدورة وفق DEC-BE-001 §6.4.
+5. ينسق مع مالك Load تحديث Loads.Status إلى PaymentExpired وفق DEC-BE-001 §6.4. لا تتحول PublishingCycle.Status إلى PaymentExpired؛ تظل دورة النشر السابقة في حالتها النهائية Awarded وفق DB-PH03-004، ولا يعاد فتحها أو تعديل تاريخها.
 6. أي خصم متأخر يعالجه Finance بإرجاعه إلى رصيد OwnerAccountId دون إعادة فتح الترسية.
 7. لا تنقل عروض الدورة القديمة إلى دورة إعادة النشر.
 
