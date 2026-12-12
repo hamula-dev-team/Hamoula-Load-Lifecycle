@@ -390,7 +390,7 @@ PaymentExpired تخص LoadAwards وليست RequestStatus؛ أما ClosedDueToPa
 | PH04-OPEN-01 | مدة رد الطرف المقابل وما يحدث عند عدم الرد | لا يعتمد Timeout أو حالة Expired في هذا التصميم؛ يحتاج قراراً وظيفياً مستقلاً |
 | PH04-OPEN-02 | مصير طلب التراجع النشط عند PaymentTimeout | CLOSED — يغلق النظام الطلب النشط إلى ClosedDueToPaymentTimeout داخل معاملة PaymentTimeout وبترتيب الأقفال المعتمد؛ الرد أو الإجراء المتأخر يعاد 409 Conflict |
 | PH04-OPEN-03 | آثار التراجع المالية والعمولات والعكس المالي | يُرحّل تفصيلها إلى PH05/Finance؛ خارج LoadReversalRequests |
-| PH04-OPEN-04 | حالة الحمولة وإعادة نشرها بعد اعتماد Reversed | تحسم مع مالك Load وعقد PH05/PH06 قبل تفعيل إعادة النشر |
+| PH04-OPEN-04 | مواءمة Loads.Status وإعادة النشر بعد Reversed | تسجل في REG-OPEN للمراجعة التكاملية النهائية PH01–PH09؛ لا تمنع إغلاق PH04 |
 | PH04-OPEN-05 | تصعيد رفض الطرف المقابل إلى نزاع مستقل | مؤجل رسمياً وفق DEC-BE-001 BR-120؛ لا ينشئ هذا الجدول نزاعاً أو كياناً جديداً |
 | PH04-OPEN-06 | التنافس بين PaymentTimeout واعتماد التراجع | CLOSED — ترتيب الأقفال LoadAwards ثم LoadReversalRequests، مع إغلاق الطلب النشط في معاملة PaymentTimeout نفسها |
 
@@ -434,7 +434,7 @@ PaymentExpired تخص LoadAwards وليست RequestStatus؛ أما ClosedDueToPa
 2. يثبت FK الفيزيائي الداخلي LoadReversalRequests.LoadAwardId → LoadAwards.LoadAwardId مع ON DELETE RESTRICT.
 3. يظل LoadAwards.ReversalRequestId مرجعاً منطقياً فقط؛ لا حاجة إلى تعديل مادي في LoadAwards أو إضافة FK عكسي.
 4. يملأ ReversalRequestId فقط عند اعتماد التراجع نهائياً، وفي المعاملة نفسها التي تحول LoadAwards إلى Reversed والطلب إلى Approved.
-5. يحدث ENT-042 في سجل الكيانات من OPEN إلى PHYSICAL APPROVED مع الإشارة إلى DB-PH04-002.
+5. يحدث ENT-042 في سجل الكيانات من OPEN إلى PHYSICAL APPROVED مع الإشارة إلى DB-PH04-002، ويعكس حالات الطلب الست وإغلاق PaymentTimeout النظامي.
 6. لا تتغير أعمدة DB-PH03-001 أو DB-PH03-003 بسبب هذا القرار.
 
 ---
