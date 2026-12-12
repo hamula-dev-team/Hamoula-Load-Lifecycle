@@ -301,7 +301,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 2. يعيد التحقق من AwardStatus = Awarded ومن DeadlineAtUtc بعد القفل.
 3. عند الحاجة إلى تنسيق الطلب النشط، يقفل صف LoadReversalRequests المرتبط بالترسية ثانياً؛ ويحدد الصف النشط بترتيب ثابت.
 4. يتحقق من Ledger Commit الموثوق وفق عقد Finance؛ لا يعتبر غياب إشعار أو تأخره دليلاً كافياً على عدم وجود القيد.
-5. إذا لم يوجد Ledger Commit صالح وانتهت المهلة، ينفذ انتقال PaymentExpired وفق DB-PH04-001 وعقد PH05.
+5. إذا لم يوجد Ledger Commit صالح وانتهت المهلة، ينفذ LoadAwards انتقال Awarded → PaymentExpired، ويحدث مالك Load حالة الحمولة إلى PaymentExpired وفق عقد PH05. لا تتحول PublishingCycle.Status إلى PaymentExpired؛ تظل الدورة السابقة في الحالة النهائية Awarded وفق DB-PH03-004.
 6. إذا سبق اعتماد SuperAdmin وحولت الترسية إلى Reversed، لا يطبق PaymentTimeout عليها.
 7. إذا سبق PaymentTimeout وحولت الترسية إلى PaymentExpired، يمنع اعتماد التراجع لاحقاً لأن شرط AwardStatus = Awarded لم يعد متحققاً.
 
