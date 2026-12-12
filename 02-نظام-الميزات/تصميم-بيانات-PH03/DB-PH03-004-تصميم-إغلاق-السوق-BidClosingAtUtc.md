@@ -74,21 +74,9 @@
 
 اسم مقترح: `CK_PublishingCycle_BidClosingAtUtc_ByPricingMode`.
 
-```sql
-CHECK (
-    (
-        PricingMode = 'OpenBidding'
-        AND BidClosingAtUtc IS NOT NULL
-        AND BidClosingAtUtc > PublishedAtUtc
-        AND BidClosingAtUtc < PickupWindowStartUtc
-    )
-    OR
-    (
-        PricingMode = 'FixedPriceInstantBook'
-        AND BidClosingAtUtc IS NULL
-    )
-)
-```
+**القاعدة المنطقية للقيد:**
+- عندما تكون `PricingMode = 'OpenBidding'`، يجب أن يكون `BidClosingAtUtc` غير NULL، وأكبر من `PublishedAtUtc`، وأصغر من `PickupWindowStartUtc`.
+- عندما تكون `PricingMode = 'FixedPriceInstantBook'`، يجب أن يكون `BidClosingAtUtc = NULL`.
 
 وجود `PricingMode` كعمود صريح في PublishingCycle مؤكد في DB-PH01-092؛ أما `PickupWindowStartUtc` فيضاف هنا صراحةً حتى لا يعتمد CHECK على JSON أو JOIN. ويظل التحقق من اكتمال موعد التحميل وصحة مصدره ضمن Backend وبوابة النشر.
 
@@ -96,23 +84,9 @@ CHECK (
 
 اسم مقترح: `CK_PublishingCycle_ClosedAtUtc_ByStatus`.
 
-```sql
-CHECK (
-    (
-        Status NOT IN ('Active', 'Suspended')
-        OR ClosedAtUtc IS NULL
-    )
-    AND
-    (
-        Status NOT IN (
-            'BiddingExpired',
-            'BiddingClosed',
-            'Awarded'
-        )
-        OR ClosedAtUtc IS NOT NULL
-    )
-)
-```
+**القاعدة المنطقية للقيد:**
+- إذا كانت `Status` تساوي `Active` أو `Suspended`، فيجب أن يكون `ClosedAtUtc = NULL`.
+- إذا كانت `Status` تساوي `BiddingExpired` أو `BiddingClosed` أو `Awarded`، فيجب أن يكون `ClosedAtUtc` غير NULL.
 
 القيم `Active` و`Suspended` تتطلب `ClosedAtUtc IS NULL`. القيم `BiddingExpired` و`BiddingClosed` و`Awarded` تتطلب `ClosedAtUtc IS NOT NULL` وفق نطاق هذا القرار. إدراج `Awarded` هنا يعكس إغلاق المنافسة عند الترسية الموحدة التي يملكها PH04؛ لا يعني نقل ملكية الترسية إلى PH03.
 
@@ -120,20 +94,13 @@ CHECK (
 
 اسم مقترح: `CK_PublishingCycle_ClosedAtUtc_NotBeforePublished`.
 
-```sql
-CHECK (
-    ClosedAtUtc IS NULL
-    OR ClosedAtUtc >= PublishedAtUtc
-)
-```
+**القاعدة المنطقية للقيد:** إما أن يكون `ClosedAtUtc = NULL`، أو أن يكون `ClosedAtUtc >= PublishedAtUtc`.
 
 **د. قيد ConcurrencyVersion الموجب — جديد**
 
 اسم مقترح: `CK_PublishingCycle_ConcurrencyVersion_Positive`.
 
-```sql
-CHECK (ConcurrencyVersion >= 1)
-```
+**القاعدة المنطقية للقيد:** يجب أن تكون قيمة `ConcurrencyVersion` أكبر من أو تساوي 1.
 
 ### 3.3 ما لا يحسمه CHECK الحالي
 
@@ -154,11 +121,7 @@ CHECK (ConcurrencyVersion >= 1)
 
 اسم: `UX_PublishingCycle_OneNonTerminalPerLoad`.
 
-```sql
-CREATE UNIQUE INDEX UX_PublishingCycle_OneNonTerminalPerLoad
-ON PublishingCycle (LoadId)
-WHERE Status IN ('Active', 'Suspended');
-```
+**تعريف الفهرس:** فهرس فريد على `PublishingCycle(LoadId)`، ويطبق فقط عندما تكون `Status` إحدى القيمتين `Active` أو `Suspended`.
 
 يغطي الفهرس حالتي `Active` و`Suspended` معاً؛ فلا يمكن إنشاء دورة أخرى للحمولة نفسها أثناء وجود دورة نشطة أو معلقة. عند الإغلاق النهائي تصبح الدورة خارج Predicate، وتظل قيود CycleNumber والتاريخ محفوظة. لا يفترض الفهرس أن حالة Active وحدها هي الحالة الحاجزة.
 
@@ -166,12 +129,7 @@ WHERE Status IN ('Active', 'Suspended');
 
 اسم: `IX_PublishingCycle_DueForBidClosing`.
 
-```sql
-CREATE INDEX IX_PublishingCycle_DueForBidClosing
-ON PublishingCycle (BidClosingAtUtc, PublishingCycleId)
-WHERE Status = 'Active'
-  AND BidClosingAtUtc IS NOT NULL;
-```
+**تعريف الفهرس:** فهرس على `PublishingCycle(BidClosingAtUtc, PublishingCycleId)`، ويطبق فقط عندما تكون `Status = 'Active'` و`BidClosingAtUtc` غير NULL.
 
 يخدم التقاط الدورات النشطة التي حان موعد إغلاقها. لا تدخل الدورات Suspended في هذا الفهرس؛ تعالج محاولة استئنافها بفحص الموعد الحاسم.
 
