@@ -4,7 +4,7 @@
 - **الكيان المنطقي:** EscrowOperation / Escrow hold.
 - **اسم الجدول المقترح:** EscrowOperations.
 - **المالك:** Hamoola.Finance.
-- **الحالة:** APPROVED — التصميم الفيزيائي معتمد من مالك المنتج، مع بقاء الجداول الداخلية المساندة لـWallet/Ledger/Saga ضمن تصاميمها اللاحقة.
+- **الحالة:** APPROVED — التصميم الفيزيائي معتمد من مالك المنتج، مع اعتماد Wallet وLedger في DB-PH05-002 وDB-PH05-003، وبقاء Saga/Outbox التفصيلية في DB-PH05-004.
 - **عدد الأعمدة:** 23 عموداً.
 - **المنصة المستهدفة:** ASP.NET Core + EF Core + Npgsql + PostgreSQL.
 - **المراجع الوظيفية:** DEC-BE-001، PH04، G1–G14، وF04-OPEN-04 (DECISION 10).
@@ -117,7 +117,7 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 - لكل LoadAward عملية Escrow واحدة كحد أقصى: UNIQUE(LoadAwardId).
 - كل عملية Escrow ترتبط بمحفظة Finance واحدة محددة عند الإنشاء عبر FK الفيزيائي EscrowOperations.OwnerWalletId → Wallets.WalletId مع ON DELETE RESTRICT.
 - يجوز أن ترتبط عملية الضمان بقيد حجز واحد فقط، وبقيد تعويض واحد فقط.
-- لا تحذف Wallet المشار إليها في عملية ضمان؛ FK الداخلي OwnerWalletId يستخدم ON DELETE RESTRICT وفق DB-PH05-002. وتستخدم مراجع Ledger Commit الداخلية ON DELETE RESTRICT بعد اعتماد DB-PH05-003.
+- لا تحذف Wallet المشار إليها في عملية ضمان؛ FK الداخلي OwnerWalletId يستخدم ON DELETE RESTRICT وفق DB-PH05-002. وتستخدم مراجع Ledger Commit الداخلية ON DELETE RESTRICT وفق DB-PH05-003 المعتمد.
 - لا تستخدم Cascade Delete مع السجلات المالية.
 - لا تنشأ علاقة FK عكسية من LoadAwards إلى EscrowOperations؛ يظل تكامل الحالة بعقد Finance موثوق ومراجع UUID.
 
@@ -635,8 +635,8 @@ builder.HasIndex(x => new { x.UpdatedAtUtc, x.EscrowOperationId })
 
 ### 15.1 نقاط لاحقة لا تمنع اعتماد هذا الجدول
 
-- التصميم الفيزيائي التفصيلي لـLedger وSaga/Outbox؛ تصميم Wallet معتمد في DB-PH05-002.
-- قواعد رصيد المحفظة وتفاصيل Ledger Commit وقيود عدم التكرار.
+- التصميم الفيزيائي التفصيلي لـSaga/Outbox في DB-PH05-004.
+- الإفراج النهائي والتسوية المالية في PH08.
 - تفاصيل G9–G11 الخاصة بـPendingAdminReview وعدم صلاحية العرض الفائز بعد الضمان؛ يجب تصميمها وفق DEC-BE-001 وبالتنسيق بين OffersAgreements وFinance وUserManagement قبل تثبيت أي كيان جديد.
 - تحرير الضمان والتسوية النهائية في PH08.
 - أي قرار وظيفي إضافي لا يغير من ثوابت هذا الجدول إلا عبر مراجعة وتعديل معتمد.
