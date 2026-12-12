@@ -671,3 +671,14 @@ builder.HasIndex(x => new { x.UpdatedAtUtc, x.EscrowOperationId })
 - لا يضاف DispositionLedgerCommitId إلى EscrowOperations؛ المرجع الوحيد هو EscrowDispositionOperations.LedgerCommitId إلى LedgerCommits.LedgerCommitId بعلاقة داخلية ON DELETE RESTRICT.
 - لا يجوز تحويل Compensated إلى Dispositioned أو العكس. Finance يتحقق من CommitType=EscrowDisposition؛ المفتاح الأجنبي وحده لا يثبت نوع القيد.
 - لا Cross-Module FKs ولا DDL/Migrations/Schemas في هذه المرحلة.
+
+
+---
+
+## ملحق معماري — DEC-FIN-001: عدم اشتراط حساب صرف خارجي للضمان
+
+وفق `DEC-FIN-001`، يظل حجز الضمان المالي والاسترداد إلى المحفظة الداخلية مرتبطين بـ`OwnerAccountId` و`Wallets` فقط. لا يشترط وجود `UserPayoutAccounts` أو تفعيل مزود صرف خارجي لإنشاء `EscrowOperations` أو تنفيذ الحجز أو إعادة المبلغ إلى المحفظة الداخلية. حساب الصرف الخارجي مطلوب عند طلب السحب الخارجي فقط.
+
+في حمولات الشاحن يكون `OwnerAccountId` للشاحن الأصلي، وفي `Outbound` يكون لحساب `TransportPartner` المنشئ. لا يكتسب `FleetDriver` أي ملكية أو صلاحية مالية من تنفيذه للمهمة.
+
+المرجع: [DEC-FIN-001 — فصل المحفظة الداخلية عن وسائل الصرف الخارجية وحوكمة الأدوار والقنوات](DEC-FIN-001-فصل-المحفظة-عن-حسابات-الصرف-الخارجية.md).
