@@ -201,7 +201,7 @@
 | المعرّف | الموضوع | وجهة الحسم |
 |---|---|---|
 | DB-PH03-002 | التصميم الفيزيائي الكامل لـ BidRevisionHistory وعلاقته بـ Bids، الحقول السابقة/الجديدة، ActorUserId، ChangeReason، القيود والفهارس والاحتفاظ | PH03 |
-| DB-PH03-003 | هل محاولة FixedPriceInstantBook سجل مستقل، وتصميمها الفيزيائي والتزامن ومنع التكرار | PH03 |
+| DB-PH03-003 | **مكتمل ومعتمد:** لا جدول مستقل لمحاولات FixedPriceInstantBook في v1؛ يعتمد Idempotency المشترك ونطاق التفرد على AccountId وحاجز التنافس الذري وسجل الترسية في PH04. | PH03 |
 | DB-PH03-004 | إغلاق السوق وموعد BidClosingAtUtc، الإغلاق اليدوي/التلقائي، حالات الدورة والعروض، وربطها بالترسية | PH03 |
 | PH04 | سجل الترسية الموحدة Awarded ومراجع العرض الفائز وتثبيت بيانات الالتزام | PH04 |
 | PH05 | حجز 100% Escrow Hold، Atomic Balance Re-Verification، Ledger Commit، DeadlineAtUtc، PaymentTimeout وPaymentExpired | PH05 |
