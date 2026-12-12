@@ -164,7 +164,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 - CounterpartyResponseNote اختياري، لكنه إذا أرسل فلا يقبل نصاً فارغاً أو مسافات فقط.
 - لا يسمح بتسجيل رد ثانٍ أو استبدال هوية من رد سابق.
 
-وبذلك يشترط قيد اتساق المراحل صراحةً وجود CounterpartyRespondedByActorUserId عند الانتقال من PendingCounterpartyResponse، وليس مجرد وجود وقت الرد.
+وبذلك يشترط قيد اتساق المراحل وجود CounterpartyRespondedByActorUserId وCounterpartyRespondedAtUtc في الحالات التي تعني أن الطرف المقابل رد فعلياً؛ ويستثنى الإغلاق النظامي ClosedDueToPaymentTimeout لأنه قد يقع قبل الرد، ولا يشترط فيه أي منهما.
 
 ### 5.3 اتساق القرار النهائي والإغلاق
 
@@ -203,7 +203,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 - Predicate: RequestStatus IN ('PendingCounterpartyResponse', 'PendingSuperAdminApproval').
 - لا تدخل ClosedDueToPaymentTimeout في الفهرس لأنها حالة نهائية.
 - الغرض: منع وجود طلبين نشطين متزامنين على الترسية نفسها.
-- الطلبات النهائية Rejected وApproved وRejectedByAdmin لا تدخل في هذا الفهرس، وبذلك يبقى التاريخ محفوظاً ويسمح بطلب جديد إذا كانت الترسية لا تزال Awarded.
+- الطلبات النهائية Rejected وApproved وRejectedByAdmin وClosedDueToPaymentTimeout لا تدخل في هذا الفهرس، وبذلك يبقى التاريخ محفوظاً ويسمح بطلب جديد إذا كانت الترسية لا تزال Awarded.
 - عند محاولة إنشاء طلب ثانٍ متزامن، يعاد تعارض مجال واضح 409 Conflict بعد تحويل تعارض التفرد إلى استجابة API مستقرة؛ لا يعتمد Backend على فحص مسبق وحده.
 
 ### 6.3 فهرس طابور SuperAdmin
@@ -278,7 +278,7 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 1. قفل صف LoadAwards أولاً.
 2. قفل صف LoadReversalRequests ثانياً.
 
-لا يجوز لأي مسار يقفل الصفين أن يبدأ بقفل LoadReversalRequests ثم ينتقل إلى LoadAwards. يطبق هذا الترتيب في اعتماد SuperAdmin وفي PaymentTimeout (OPEN-06)، وكذلك في أي مسار مستقبلي يحتاج إلى قفل الصفين معاً.
+لا يجوز لأي مسار يقفل الصفين أن يبدأ بقفل LoadReversalRequests ثم ينتقل إلى LoadAwards. يطبق هذا الترتيب في اعتماد SuperAdmin وفي PaymentTimeout الذي حُسم في PH04-OPEN-06، وكذلك في أي مسار مستقبلي يحتاج إلى قفل الصفين معاً.
 
 ### 8.2 اعتماد SuperAdmin الذري
 
@@ -298,19 +298,19 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 
 إذا لم تعد الترسية Awarded، يرفض الاعتماد النهائي ولا يحول الطلب إلى Approved. يجب إرجاع تعارض مجال مناسب، وتسجيل محاولة الاعتماد المرفوضة في سجل الأمان/التدقيق وفق السياسة المشتركة دون تزوير قرار نهائي ناجح.
 
-### 8.3 معالجة PaymentTimeout — OPEN-06
+### 8.3 معالجة PaymentTimeout — قرار حاسم مغلق في PH04-OPEN-06
 
 يلتزم عامل PaymentTimeout بترتيب الأقفال نفسه:
 
-1. يقفل صف LoadAwards أولاً.
-2. يعيد التحقق من AwardStatus = Awarded ومن DeadlineAtUtc بعد القفل.
-3. عند الحاجة إلى تنسيق الطلب النشط، يقفل صف LoadReversalRequests المرتبط بالترسية ثانياً؛ ويحدد الصف النشط بترتيب ثابت.
-4. يتحقق من Ledger Commit الموثوق وفق عقد Finance؛ لا يعتبر غياب إشعار أو تأخره دليلاً كافياً على عدم وجود القيد.
+1. يتحقق عامل PaymentTimeout من الحالة المالية المرجعية لدى Finance قبل بدء المعاملة المحلية القصيرة؛ لا يعتبر غياب إشعار أو تأخره دليلاً كافياً على عدم وجود Ledger Commit، ولا يجري اتصالاً شبكياً مع Finance أثناء حمل أقفال قاعدة بيانات الحمولة.
+2. يبدأ المعاملة المحلية ويقفل صف LoadAwards أولاً.
+3. يعيد التحقق من AwardStatus = Awarded ومن DeadlineAtUtc بعد القفل، ويقفل صف LoadReversalRequests النشط المرتبط بالترسية ثانياً؛ ويحدد الصف النشط بترتيب ثابت.
+4. يثبت PaymentExpired فقط إذا أكد Finance عدم وجود Ledger Commit ناجح قبل DeadlineAtUtc، مع ضمان Finance منع حجز متأخر بعد تثبيت PaymentTimeout أو تعويضه فوراً إذا وصل متأخراً.
 5. إذا لم يوجد Ledger Commit صالح وانتهت المهلة، ينفذ LoadAwards انتقال Awarded → PaymentExpired، ويحدث مالك Load حالة الحمولة إلى PaymentExpired وفق عقد PH05. لا تتحول PublishingCycle.Status إلى PaymentExpired؛ تظل الدورة السابقة في الحالة النهائية Awarded وفق DB-PH03-004.
-6. داخل معاملة PaymentTimeout المحلية نفسها، وبعد قفل LoadAwards أولاً، يقفل النظام صف LoadReversalRequests النشط المرتبط بها ثانياً. إذا كانت حالته PendingCounterpartyResponse أو PendingSuperAdminApproval، يحولها إلى ClosedDueToPaymentTimeout، ويضبط ClosedAtUtc = clock_timestamp() وUpdatedAtUtc = clock_timestamp()، ويزيد ConcurrencyVersion، دون تعيين حقول الرد أو القرار الإداري غير الموجودة.
+6. داخل معاملة PaymentTimeout المحلية نفسها، وبعد قفل LoadAwards أولاً ثم LoadReversalRequests ثانياً، إذا كانت حالة الطلب PendingCounterpartyResponse أو PendingSuperAdminApproval، يحوله النظام إلى ClosedDueToPaymentTimeout. تلتقط المعاملة قيمة واحدة من clock_timestamp() باسم timeoutAtUtc وتستخدمها لكل من ClosedAtUtc وUpdatedAtUtc، ثم تزيد ConcurrencyVersion مرة واحدة، دون تعيين CounterpartyRespondedAtUtc أو CounterpartyRespondedByActorUserId أو أي حقول قرار إداري لم تحدث.
 7. إذا لم يوجد طلب نشط، لا ينشأ سجل طلب اصطناعي. إذا وجد طلب نشط واحد، يغلقه النظام قبل Commit في المعاملة نفسها التي تثبت PaymentExpired. يضمن UX_LoadReversalRequests_OneActivePerAward عدم وجود أكثر من طلب نشط واحد.
 8. إذا سبق اعتماد SuperAdmin وحولت الترسية إلى Reversed، لا يطبق PaymentTimeout عليها.
-9. إذا ثبت PaymentExpired، يغلق الطلب النشط في المعاملة نفسها؛ ويُرفض أي رد متأخر أو إجراء إداري لاحق باستجابة 409 Conflict.
+9. إذا ثبت PaymentExpired، لا يقبل النظام أي رد متأخر أو إجراء من SuperAdmin على الطلب/الترسية، ويعيد 409 Conflict.
 
 ### 8.4 الإنشاء والرد والتزامن المتفائل
 
@@ -348,9 +348,9 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 - يسجل النظام هويتي ووقت القرار وسببه، ويوثق الحدث في AdminAuditLog المشترك.
 - لا يسمح النظام بتحديث الطلب أو الترسية جزئياً إذا فشل أي جزء من المعاملة.
 
-### 9.7 المصفوفة الخماسية المعتمدة للحالات
+### 9.7 المصفوفة السداسية المعتمدة للحالات
 
-هذه هي المصفوفة الخماسية التي تحكم دورة طلب التراجع؛ وهي متطابقة مع المصفوفة التفصيلية في §4:
+هذه هي المصفوفة السداسية التي تحكم دورة طلب التراجع؛ وهي متطابقة مع المصفوفة التفصيلية في §4:
 
 | RequestStatus | المعنى | هل هي نشطة؟ | ClosedAtUtc |
 |---|---|---:|---|
@@ -394,7 +394,7 @@ PaymentExpired تخص LoadAwards وليست RequestStatus؛ أما ClosedDueToPa
 | PH04-OPEN-05 | تصعيد رفض الطرف المقابل إلى نزاع مستقل | مؤجل رسمياً وفق DEC-BE-001 BR-120؛ لا ينشئ هذا الجدول نزاعاً أو كياناً جديداً |
 | PH04-OPEN-06 | التنافس بين PaymentTimeout واعتماد التراجع | CLOSED — ترتيب الأقفال LoadAwards ثم LoadReversalRequests، مع إغلاق الطلب النشط في معاملة PaymentTimeout نفسها |
 
-تظل PH04-OPEN-01 وPH04-OPEN-05 مؤجلتين رسمياً وفق DEC-BE-001 BR-120، ويرحل PH04-OPEN-03 إلى PH05/Finance، وتسجل PH04-OPEN-04 في REG-OPEN للمراجعة النهائية PH01–PH09. لا تمنع هذه البنود إغلاق التصميم البنيوي لـPH04.
+تظل PH04-OPEN-01 وPH04-OPEN-05 مؤجلتين رسمياً وفق DEC-BE-001 BR-120، ويرحل PH04-OPEN-03 إلى PH05/Finance، وتسجل PH04-OPEN-04 في REG-OPEN للمراجعة النهائية PH01–PH09. لا تمنع هذه البنود إغلاق PH04.
 
 ---
 
@@ -452,4 +452,4 @@ PaymentExpired تخص LoadAwards وليست RequestStatus؛ أما ClosedDueToPa
 
 ---
 
-**حالة القرار:** معتمد تصميمياً؛ ينتظر التحقق من التكامل مع DB-PH04-001 وسجل الكيانات بعد رفع الملفات. لا يعني الاعتماد أن PH04 Migration-Ready، ولا يسمح بإنشاء DDL أو Migrations قبل اكتمال PH09 والمراجعة الشاملة.
+**حالة القرار:** معتمد ومثبت على GitHub، وتحقق التكامل البنيوي لـPH04. أُغلقت PH04 تصميمياً؛ لا يعني ذلك أنها Migration-Ready، ولا يسمح بإنشاء DDL أو Migrations قبل اكتمال PH09 والمراجعة الشاملة.
