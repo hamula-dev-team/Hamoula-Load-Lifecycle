@@ -108,7 +108,7 @@ EscrowOperations مملوك لـHamoola.Finance لأن العملية تمثل �
 | OwnerWalletId | Wallets.WalletId | داخل Finance | نعم؛ FK فيزيائي معتمد وفق DB-PH05-002، ON DELETE RESTRICT |
 | HoldLedgerCommitId | LedgerCommits.LedgerCommitId | داخل Finance | FK داخلي، ON DELETE RESTRICT؛ يجب أن يكون CommitType = EscrowHold |
 | CompensationLedgerCommitId | LedgerCommits.LedgerCommitId | داخل Finance | FK داخلي، ON DELETE RESTRICT؛ يجب أن يكون CommitType = EscrowCompensation |
-| CompensationSagaId | Finance Saga | داخل Finance | يحدد الربط الفيزيائي عند تصميم Saga؛ معرف ثابت |
+| CompensationSagaId | CompensationSagas.CompensationSagaId | داخل Finance | نعم؛ FK فيزيائي داخلي، ON DELETE RESTRICT؛ معرف ثابت |
 
 تثبت علاقتا Ledger الداخليتان: HoldLedgerCommitId → LedgerCommits.LedgerCommitId وCompensationLedgerCommitId → LedgerCommits.LedgerCommitId، وكلتاهما ON DELETE RESTRICT. يظل CommitType مطابقاً للمرجع (EscrowHold أو EscrowCompensation) وفق تحقق Finance؛ FK لا يفرض نوع القيد. لا تنشأ Cross-Module FKs ولا Cross-Schema FKs، ولا تُسمى Schemas قبل PH09.
 
