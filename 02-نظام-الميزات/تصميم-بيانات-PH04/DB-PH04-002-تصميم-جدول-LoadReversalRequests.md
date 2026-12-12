@@ -42,7 +42,7 @@
 |---:|---|---|---|---|
 | 1 | LoadReversalRequestId | uuid | NOT NULL | PK؛ معرف مستقل لطلب التراجع |
 | 2 | LoadAwardId | uuid | NOT NULL | FK فيزيائي داخلي إلى LoadAwards.LoadAwardId |
-| 3 | RequestStatus | text | NOT NULL | إحدى الحالات الخمس المحددة في §9.7 |
+| 3 | RequestStatus | text | NOT NULL | إحدى الحالات الخمس المحددة في §4 وملخص §9.7 |
 | 4 | RequesterParty | text | NOT NULL | Shipper أو WinningProvider؛ يحدد صفة مقدم الطلب |
 | 5 | RequesterAccountId | uuid | NOT NULL | مرجع منطقي إلى حساب مقدم الطلب |
 | 6 | RequesterActorUserId | uuid | NOT NULL | مرجع منطقي إلى المستخدم الذي قدم الطلب |
@@ -342,6 +342,20 @@ LoadReversalRequests مملوك لـOffersAgreements؛ فهو امتداد لد�
 - عند الرفض الإداري، يصبح الطلب RejectedByAdmin وتبقى الترسية Awarded إذا كانت ما تزال نشطة.
 - يسجل النظام هويتي ووقت القرار وسببه، ويوثق الحدث في AdminAuditLog المشترك.
 - لا يسمح النظام بتحديث الطلب أو الترسية جزئياً إذا فشل أي جزء من المعاملة.
+
+### 9.7 المصفوفة الخماسية المعتمدة للحالات
+
+هذه هي المصفوفة الخماسية التي تحكم دورة طلب التراجع؛ وهي متطابقة مع المصفوفة التفصيلية في §4:
+
+| RequestStatus | المعنى | هل هي نشطة؟ | ClosedAtUtc |
+|---|---|---:|---|
+| PendingCounterpartyResponse | ينتظر رد الطرف المقابل | نعم | NULL |
+| Rejected | رفض الطرف المقابل الطلب؛ انتهى الطلب | لا | NOT NULL |
+| PendingSuperAdminApproval | وافق الطرف المقابل وينتظر قرار SuperAdmin | نعم | NULL |
+| Approved | اعتمد SuperAdmin التراجع نهائياً وأصبحت الترسية Reversed | لا | NOT NULL |
+| RejectedByAdmin | رفض SuperAdmin التراجع نهائياً | لا | NOT NULL |
+
+لا توجد حالة سادسة؛ PaymentExpired تخص LoadAwards وليست RequestStatus. ولا تغير موافقة الطرف المقابل AwardStatus.
 
 ### 9.4 اختبارات تكامل وتزامن
 
