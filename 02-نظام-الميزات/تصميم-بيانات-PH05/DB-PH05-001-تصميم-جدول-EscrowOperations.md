@@ -57,7 +57,7 @@
 | 1 | EscrowOperationId | uuid | NOT NULL | PK؛ معرف مستقل لعملية الضمان |
 | 2 | LoadAwardId | uuid | NOT NULL | مرجع منطقي فريد إلى LoadAwards.LoadAwardId؛ لا Cross-Module FK |
 | 3 | OwnerAccountId | uuid | NOT NULL | مرجع منطقي إلى حساب مالك الحمولة |
-| 4 | OwnerWalletId | uuid | NOT NULL | FK داخلي مؤجل إلى Finance Wallet؛ المحفظة مهيأة قبل إنشاء العملية |
+| 4 | OwnerWalletId | uuid | NOT NULL | FK داخلي معتمد إلى Wallets.WalletId؛ المحفظة مهيأة قبل إنشاء العملية |
 | 5 | ConfirmedByActorUserId | uuid | NULL | مرجع منطقي إلى المستخدم الذي أكد الحجز صراحةً |
 | 6 | ConfirmedAtUtc | timestamptz | NULL | وقت التأكيد الصريح UTC |
 | 7 | HoldAmount | numeric(20,4) | NOT NULL | مبلغ الضمان الكامل المثبت عند إنشاء العملية؛ أكبر من صفر |
@@ -362,9 +362,9 @@ OwnerWalletId NOT NULL عند إنشاء EscrowOperations.
 2. يتحقق من وجود محفظة أساسية صالحة للمالك والعملة.
 3. إذا لم توجد، ينفذ EnsureWalletProvisioned بطريقة Idempotent تمنع إنشاء محفظة أساسية مكررة.
 4. بعد نجاح التهيئة فقط، ينشئ EscrowOperations مع OwnerWalletId NOT NULL.
-5. OwnerWalletId يصبح FK داخلياً إلى Finance Wallet عند اعتماد تصميم Wallet، مع ON DELETE RESTRICT.
+5. OwnerWalletId هو FK داخلي معتمد إلى Wallets.WalletId وفق DB-PH05-002، مع ON DELETE RESTRICT.
 
-يجب أن يتضمن تصميم Wallet لاحقاً حاجز تفرد لمحفظة الحساب الأساسية لكل عملة وفق نموذج المحافظ المعتمد. لا يفترض هذا المستند تفاصيل ذلك الجدول أو أعمدته.
+اعتمد DB-PH05-002 جدول Wallets بملكية Finance، ومحفظة واحدة لكل OwnerAccountId/CurrencyCode طوال عمر الحساب في v1 عبر قيد فريد دائم.
 
 ---
 
@@ -379,7 +379,7 @@ OwnerWalletId NOT NULL عند إنشاء EscrowOperations.
 | HoldAmount | LoadAwards.ApprovedPrice | Snapshot غير قابل للتعديل |
 | CurrencyCode | LoadAwards.CurrencyCode | Snapshot غير قابل للتعديل |
 | DeadlineAtUtc | LoadAwards.DeadlineAtUtc | Snapshot غير قابل للتعديل |
-| OwnerWalletId | Finance Wallet | Internal FK مؤجل |
+| OwnerWalletId | Wallets.WalletId | Internal FK معتمد؛ ON DELETE RESTRICT |
 | SettingsSnapshotVersion | Finance Settings | إصدار الإعدادات المطبق |
 | SettingsSnapshot | Finance Settings | Snapshot ثابت |
 | EscrowStatus | Finance | AwaitingConfirmation |
@@ -496,7 +496,7 @@ OwnerWalletId NOT NULL عند إنشاء EscrowOperations.
 - ConcurrencyVersion يستخدم IsConcurrencyToken()، ويزيده التطبيق صراحةً مرة واحدة لكل تحديث ناجح؛ لا يعتمد على Trigger غير موثق.
 - الفهارس الجزئية تستخدم HasFilter().
 - أسماء الفهارس تثبت عبر HasDatabaseName().
-- المفاتيح الداخلية إلى Wallet/Ledger تضاف في Mapping بعد اعتماد جداول Finance؛ لا تنشأ Cross-Module FKs.
+- OwnerWalletId يربط فعلياً بـWallets.WalletId داخل Finance وفق DB-PH05-002؛ مراجع Ledger Commit الداخلية تستكمل بعد اعتماد DB-PH05-003. لا تنشأ Cross-Module FKs.
 
 ### 13.3 مثال Mapping توضيحي غير تنفيذي
 
@@ -629,12 +629,13 @@ builder.HasIndex(x => new { x.UpdatedAtUtc, x.EscrowOperationId })
 | Hold/Compensation proof | Ledger Commit ناجح ونهائي |
 | F04-OPEN-04 | CLOSED — DECISION 10 |
 | Released / Settled | مؤجل إلى PH08 |
-| Wallet / Ledger physical relations | داخل Finance وتؤجل إلى تصاميمها |
+| Wallet relation | FK داخلي معتمد إلى Wallets.WalletId وفق DB-PH05-002؛ ON DELETE RESTRICT |
+| Ledger Commit relations | داخل Finance؛ تستكمل في DB-PH05-003 |
 | DDL / Migrations / Schemas | ممنوعة حتى اكتمال PH09 والمراجعة التكاملية النهائية |
 
 ### 15.1 نقاط لاحقة لا تمنع اعتماد هذا الجدول
 
-- التصميم الفيزيائي التفصيلي لـWallet وLedger وSaga/Outbox.
+- التصميم الفيزيائي التفصيلي لـLedger وSaga/Outbox؛ تصميم Wallet معتمد في DB-PH05-002.
 - قواعد رصيد المحفظة وتفاصيل Ledger Commit وقيود عدم التكرار.
 - تفاصيل G9–G11 الخاصة بـPendingAdminReview وعدم صلاحية العرض الفائز بعد الضمان؛ يجب تصميمها وفق DEC-BE-001 وبالتنسيق بين OffersAgreements وFinance وUserManagement قبل تثبيت أي كيان جديد.
 - تحرير الضمان والتسوية النهائية في PH08.
