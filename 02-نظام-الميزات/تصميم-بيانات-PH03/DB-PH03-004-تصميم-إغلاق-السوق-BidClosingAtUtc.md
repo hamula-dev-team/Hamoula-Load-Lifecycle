@@ -333,7 +333,7 @@
 | TC-27 | إغلاق Outbound من دور غير مخول | يرفض دون تعديل الدورة |
 | TC-28 | محاولة إغلاق Outbound بعد Awarded | ترفض وفق ملكية PH04 والحالة النهائية |
 | TC-29 | دورة قديمة تستبدل بسبب Material Edit | لا تصنف BiddingClosed أو BiddingExpired تلقائياً؛ حالة Superseded تبقى OPEN حتى قرار الحالة |
-| TC-30 | اختلاف BidClosingAtUtc عن أي حقل قديم باسم BiddingDeadlineUtc في عقد/اختبار | يعتمد الاسم الموحد BidClosingAtUtc وتحدث الإحالات قبل الإغلاق النهائي |
+| TC-30 | فحص اتساق تسمية موعد إغلاق العروض في جميع العقود والاختبارات | يستخدم BidClosingAtUtc وحده، ولا تبقى إحالة BiddingDeadlineUtc |
 
 ## 11. المسائل المفتوحة والمراجع
 
@@ -343,7 +343,7 @@
 |---|---|---|
 | PH03-004-OPEN-01 | المصفوفة الشاملة لقيم PublishingCycle.Status وعلاقاتها بجميع حالات Load | OPEN وفق DEC-BE-001 §9.2 |
 | PH03-004-OPEN-02 | اعتماد Superseded كحالة صريحة لإغلاق الدورة بسبب Material Edit | مرشح هندسي فقط؛ لا يضاف إلى CHECK قبل القرار |
-| PH03-004-OPEN-03 | مواءمة جميع إحالات BiddingDeadlineUtc التاريخية في DEC-BE-001/اختبارات القبول إلى BidClosingAtUtc | توحيد الاسم مطلوب؛ لا عمود ثانٍ |
+| PH03-004-OPEN-03 | مواءمة إحالة اختبار TC-40 التاريخية من BiddingDeadlineUtc إلى BidClosingAtUtc | CLOSED — تم توحيد الاسم في كتاب دورة حياة الحمولة؛ لا يوجد عمود ثانٍ |
 | PH03-004-OPEN-04 | الحالة الفيزيائية النهائية لإغلاق Outbound الإداري، بما فيها القيمة النهائية في PublishingCycle.Status وشرط ClosedAtUtc المقابل | الاسم والحالة النهائية غير محسومين في المصدر؛ لا تستخدم BiddingClosed/BiddingExpired افتراضاً لهذا المسار | DEC-BE-001 §9.2 |
 | PH03-004-OPEN-05 | التمييز بين حالات Loads.Status وحالات PublishingCycle.Status عند BiddingClosed/BiddingExpired/Awarded | كتاب الدورة وPH02-F04 يثبتان الفصل بين المحورين؛ يلزم تحديد القيم التي تخص كل جدول قبل تثبيت CHECK النهائي | PH03 Integration Review مع PH04 وفق DEC-BE-001 §9.2 |
 | PH03-004-OPEN-06 | عقد إشعارات الإغلاق الإداري لـOutbound | BR-110 يوجب إشعار الشريك المنشئ وجميع أصحاب العروض؛ التنفيذ عبر Communication/Notification Log المشترك، وتفاصيل القنوات وإعادة المحاولة ليست جزءاً من هذا الجدول | PH03/Communication قبل التنفيذ |
