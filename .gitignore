@@ -1,0 +1,6 @@
+# Backup archives & temporary files
+*.zip
+*.7z
+*.rar
+.DS_Store
+Thumbs.db
