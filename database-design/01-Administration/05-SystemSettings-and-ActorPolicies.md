@@ -58,7 +58,7 @@
 | **27** | `BiddingAntiSnipingThresholdMinutes` | `bidding_anti_sniping_threshold_minutes` | `integer` | `int` | `NOT NULL` | `0` | `ImmutablePerVersion` | نافذة آخر دقائق المزاد التي تفعّل التمديد (`0` = معطّل). |
 | **28** | `BiddingAntiSnipingExtendMinutes` | `bidding_anti_sniping_extend_minutes` | `integer` | `int` | `NOT NULL` | `0` | `ImmutablePerVersion` | دقائق التمديد التلقائي عند ورود عرض متأخر (`0` = معطّل). |
 | **29** | `BiddingAntiSnipingMaxExtensions` | `bidding_anti_sniping_max_extensions` | `integer` | `int` | `NOT NULL` | `0` | `ImmutablePerVersion` | أقصى عدد مرات تمديد للدورة الواحدة (`0` = معطّل). |
-| **30** | `RequirePreHoldOnInstantBookPublish` | `require_pre_hold_on_instant_book_publish` | `boolean` | `bool` | `NOT NULL` | `true` | `ImmutablePerVersion` | إلزام الحجز الاحترازي للرصيد لحظة نشر الحجز الفوري. |
+| **30** | `RequirePreHoldOnInstantBookPublish` | `require_pre_hold_on_instant_book_publish` | `boolean` | `bool` | `NOT NULL` | `false` *(baseline seed)* | `ImmutablePerVersion` | إلزام الحجز الاحترازي للرصيد لحظة نشر الحجز الفوري (مضبوط مبدئياً على `false` حتى تفعيل موديول المالية والضمان). |
 | **31** | `AllowOpenBiddingWithZeroBalance` | `allow_open_bidding_with_zero_balance` | `boolean` | `bool` | `NOT NULL` | `true` | `ImmutablePerVersion` | السماح بنشر المزايدة المفتوحة برصيد `0` ومنع الترسية فقط حتى الشحن. |
 | **32** | `MaxBidRevisionsPerBid` | `max_bid_revisions_per_bid` | `integer` | `int` | `NOT NULL` | `5` | `ImmutablePerVersion` | أقصى عدد تعديلات للعرض الواحد (`0` = غير محدود). |
 | **33** | `BidWithdrawCutoffMinutes` | `bid_withdraw_cutoff_minutes` | `integer` | `int` | `NOT NULL` | `0` | `ImmutablePerVersion` | مهلة منع سحب العرض قبل إغلاق المزاد (`0` = مفتوح قبل الترسية). |
@@ -182,7 +182,7 @@
 | المسؤولية | أين تُنفذ؟ | التفصيل الهندسي |
 |---|---|---|
 | ضمان نسخة واحدة نشطة وسجل تدقيق غير قابل للتعديل وحدود النطاقات | **PostgreSQL (`Partial UNIQUE`, `CHECK`, `Trigger`)** | حماية ذرية ضد وجود نسختي إعدادات نشطتين أو حذف سجل التدقيق. |
-| فصل صلاحيات تعديل الإعدادات (`SuperAdmin` الكل، `FinanceAdmin` المالية فقط، `Admin` التشغيل فقط) | **.NET / AdminWeb Policy** | التحقق من الدور في JWT، وإدراج صف جديد في `system_settings` + صف في `system_settings_audit_log` ضمن معاملة واحدة ذرية (`Serializable`/`REPEATABLE READ`). |
+| حصر تعديل السياسات وإعدادات النظام بـ **`SuperAdmin` فقط** | **.NET / AdminWeb Policy** | التحقق من دور `SuperAdmin` في السياق الموثوق (`GovernanceAccessGuard`) مع إتاحة قراءة السياسات العامة لـ `ShipperWeb`/`PartnerWeb`، وإدراج صف جديد في `system_settings` + صف في `system_settings_audit_log` ضمن معاملة واحدة ذرية (`Serializable`). |
 | تغذية شاشات `AdminWeb` RTL (`Vertical Rail` + `Sticky Save Bar` + `Audit Reason Modal`) وتصدير لقطات `Settings Snapshot` | **.NET API + `AdminWeb`** | قراءة النسخة الفعالة وتخزين لقطتها عند كل `Publish` أو `Award` أو `EscrowOperation`. |
 
 ---

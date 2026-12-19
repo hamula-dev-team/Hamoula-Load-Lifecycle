@@ -102,7 +102,7 @@
 | المسؤولية | أين تُنفذ؟ | التفصيل الهندسي |
 |---|---|---|
 | حصر الأكواد، قصر `NetworkThenMarketplace` على شريك النقل، وتفرد الافتراضي | **PostgreSQL (`CHECK` / `Partial UNIQUE` / `FK`)** | حماية قطعية ضد أي خطأ إعداد من لوحة التحكم. |
-| إرجاع الخيارات المناسبة لشاشة النشر (`GET /publishing-options`) | **.NET / Backend API** | يفحص نوع الحساب (`IndividualShipper` / `CommercialProfile` / `PartnerOutbound`) ويعيد فقط الصفوف المفعلة (`IsActive = true AND AllowedFor* = true`)، فإذا كان خياراً واحداً فقط (مثل الشاحن الفرد) يختاره التطبيق تلقائياً ولا يعرض قائمة! |
+| إرجاع الخيارات المناسبة لشاشة النشر (`GET /publishing-options`) | **.NET / Backend API** | يفحص نوع الحساب (`IndividualShipper` / `CommercialShipper` / `PartnerOutbound`) ويعيد فقط الصفوف المفعلة (`IsActive = true AND AllowedFor* = true`)، فإذا كان خياراً واحداً فقط يختاره التطبيق تلقائياً ولا يعرض قائمة؛ ومع إغلاق `CONF-01` تتيح البذرة الخيارات الثلاثة للشاحن العادي والتجاري مع بقاء التحكم الكامل لـ `SuperAdmin`. |
 | التحقق عند بوابة النشر (`PH02-F02`) ورفع `CatalogVersions` | **.NET / EF Core (`Publish Gate`)** | يرفض الباك اند أي طلب نشر يرسل `Audience` أو `DistributionScope` غير مسموح لفئة حساب المرسل، وترفع الإدارة `catalog_versions` عند أي تعديل في السياسات. |
 
 ---

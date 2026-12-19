@@ -127,10 +127,9 @@ CREATE TABLE marketplace.load_publishing_cycles (
         AND owner_commission_rate_snapshot BETWEEN 0 AND 1
         AND provider_commission_rate_snapshot BETWEEN 0 AND 1
     ),
+    -- OpenBidding never has a pre-hold; FixedPriceInstantBook pre-hold is governed dynamically by SystemSettings.require_pre_hold_on_instant_book_publish
     CONSTRAINT chk_lpc_instant_book_pre_hold CHECK (
-        (pricing_mode = 'FixedPriceInstantBook' AND pre_hold_operation_id IS NOT NULL)
-        OR
-        (pricing_mode = 'OpenBidding' AND pre_hold_operation_id IS NULL)
+        pricing_mode <> 'OpenBidding' OR pre_hold_operation_id IS NULL
     ),
     CONSTRAINT chk_lpc_closed_timestamp CHECK (
         (cycle_status IN ('Published', 'Suspended') AND closed_at_utc IS NULL)
