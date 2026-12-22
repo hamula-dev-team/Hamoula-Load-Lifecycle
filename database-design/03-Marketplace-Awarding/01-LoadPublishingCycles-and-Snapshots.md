@@ -133,6 +133,12 @@
 | `ix_lps_market_filter` | `load_publishing_snapshots (origin_city_id, destination_city_id, load_currency, truck_type_id, pickup_window_start_utc) WHERE origin_city_id IS NOT NULL AND destination_city_id IS NOT NULL` | `Partial B-Tree` | البحث السريع بالمدن في السوق المفتوح بدون أي `JOIN` مع `transport_requests` |
 | `ix_lps_hub_market_filter` | `load_publishing_snapshots (origin_logistics_hub_id, destination_logistics_hub_id, load_currency, truck_type_id, pickup_window_start_utc) WHERE origin_logistics_hub_id IS NOT NULL OR destination_logistics_hub_id IS NOT NULL` | `Partial B-Tree` | الفلترة السريعة بالمرافق اللوجستية (الموانئ والمنافذ والمناطق الصناعية) |
 | `ix_lps_region_market_filter` | `load_publishing_snapshots (origin_region_id, destination_region_id, load_currency, truck_type_id, pickup_window_start_utc)` | `Composite B-Tree` | الفلترة على مستوى الإقليم (شاملاً الأب والأبناء والمرافق غير التابعة لمدينة) |
+
+### عقد بحث السوق حسب التاريخ والنطاق الجغرافي
+
+- يطابق `pickupDate` نافذة التحميل إذا تداخلت نافذة UTC المخزنة مع اليوم التقويمي المحلي `[00:00, 00:00 لليوم التالي)` في منطقة نقطة التحميل. تُحل المنطقة من `logistics_hubs.time_zone_id` أولاً ثم `cities.time_zone_id` للمدينة المرتبطة بالمرفق أو المدينة المرجعية.
+- تستبعد نتائج فلتر التاريخ التي لا تملك منطقة IANA مُدارة. لا تُملأ المناطق الزمنية تلقائياً؛ إدارة القيم مسؤولية كتالوج الإدارة.
+- يرسل العميل `radiusCityId` وواحداً من `radiusKm = 25, 50, 100, 250, 500`. يحل الخادم مركز المدينة العامة الموثقة إلى نقطة البحث؛ لا يقبل عقد HTTP إحداثيات يرسلها الناقل ولا يعرض نقطة أصل الحمولة الدقيقة.
 | `ix_lps_origin_geog` | `load_publishing_snapshots USING GIST (origin_search_point)` | `GIST (PostGIS)` | رادار السائقين القريبين على بطاقات السوق |
 
 ---

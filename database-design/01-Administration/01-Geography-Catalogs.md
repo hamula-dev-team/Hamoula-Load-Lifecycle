@@ -48,9 +48,9 @@
   - الحدود والحوكمة: نفس حقول الحدود وقيد `chk_regions_boundary_quality_sync` والحوكمة (`data_source`, `verification_status`, `verification_notes`).
 
 ### ج) `cities` و`districts` و`logistics_hubs`
-- **`cities`**: أُضيف `settlement_kind CHECK IN ('City','TownOrVillage')`، و`center_point geography(Point,4326) NOT NULL` (يُولَّد تلقائياً عبر `trg_cities_sync_point`)، و`uq_cities_id_region UNIQUE (city_id, region_id)`، وحقول الحوكمة (`data_source`, `verification_status`, `verification_notes`).
+- **`cities`**: أُضيف `settlement_kind CHECK IN ('City','TownOrVillage')`، و`time_zone_id text NULL` (معرف IANA اختياري مُدار لا يُملأ تلقائياً)، و`center_point geography(Point,4326) NOT NULL` (يُولَّد تلقائياً عبر `trg_cities_sync_point`)، و`uq_cities_id_region UNIQUE (city_id, region_id)`، وحقول الحوكمة (`data_source`, `verification_status`, `verification_notes`).
 - **`districts`**: أُضيف `local_unit_kind CHECK IN ('Neighborhood','UzlahOrSector')`، و`center_point geography(Point,4326) NULL` (يُولَّد أو يُصفّر عبر `trg_districts_sync_point`)، و`uq_districts_id_city UNIQUE (district_id, city_id)`، وحقول الحوكمة.
-- **`logistics_hubs`**: `hub_id PK`، `region_id NOT NULL`، `city_id NULL` مع `fk_hubs_city_region (city_id, region_id)`، `hub_kind CHECK IN ('Port','BorderCrossing','IndustrialZone')`، وTrigger `trg_hubs_guard_non_other_city` يمنع الربط بصف `is_other_option = true`، و`center_point geography(Point,4326) NOT NULL` (`trg_hubs_sync_point`)، و`geofence_radius_km DEFAULT 5.00`، وحقول الحوكمة.
+- **`logistics_hubs`**: `hub_id PK`، `region_id NOT NULL`، `city_id NULL` مع `fk_hubs_city_region (city_id, region_id)`، و`time_zone_id text NULL` (معرف IANA اختياري مُدار)، `hub_kind CHECK IN ('Port','BorderCrossing','IndustrialZone')`، وTrigger `trg_hubs_guard_non_other_city` يمنع الربط بصف `is_other_option = true`، و`center_point geography(Point,4326) NOT NULL` (`trg_hubs_sync_point`)، و`geofence_radius_km DEFAULT 5.00`، وحقول الحوكمة.
 
 ### د) `custom_location_suggestions` و`custom_location_suggestion_sources`
 - يجمع المقترحات لـ `target_level IN ('City','District','LogisticsHub')`، بقيود `fk_cls_region_country` و`fk_cls_city_region` و`chk_cls_parent_by_level`، وتصفير `sample_point` عند `coord_bucket = 'NONE'` عبر `trg_cls_sync_point`.
@@ -118,6 +118,8 @@
 ## 8. سكريبت `PostgreSQL DDL` المرجعي
 
 > **المرجع الفيزيائي المعتمد والحي:** التجميع الكامل والمحدّث لجدولَي `geo_import_batches` و`countries` و`regions` و`cities` و`districts` و`logistics_hubs` و`custom_location_suggestions` و`custom_location_suggestion_sources` (شاملاً الـ Triggers وقيود الشجرة والحدود والفهارس المكانية) محفوظ في السكريبت الموحّد: [`database-design/sql/01-init-ph01-and-catalogs.sql`](../sql/01-init-ph01-and-catalogs.sql) وبيانات البداية في [`database-design/sql/02-seed-catalogs-baseline.sql`](../sql/02-seed-catalogs-baseline.sql).
+
+> أضاف ترحيل `09-migrate-geography-time-zones.sql` العمودين الاختياريين. لا تُملأ المناطق الزمنية تاريخياً تلقائياً؛ تُدار يدوياً في `AdminWeb` وتُستخدم فقط عندما تكون قيمة IANA صالحة.
 
 ```sql
 -- انظر التنفيذ الموحّد الكامل والمحدّث في: database-design/sql/01-init-ph01-and-catalogs.sql

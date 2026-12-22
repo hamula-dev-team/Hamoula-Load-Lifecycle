@@ -205,6 +205,7 @@ CREATE TABLE administration.cities (
     city_id                 uuid                    NOT NULL DEFAULT gen_random_uuid(),
     region_id               uuid                    NOT NULL,
     settlement_kind         text                    NOT NULL DEFAULT 'City',
+    time_zone_id            text                    NULL,
     name_ar                 text                    NOT NULL,
     name_en                 text                    NOT NULL,
     normalized_search_text  text                    NOT NULL,
@@ -227,6 +228,9 @@ CREATE TABLE administration.cities (
         REFERENCES administration.regions (region_id) ON DELETE RESTRICT,
     CONSTRAINT chk_cities_settlement_kind CHECK (
         settlement_kind IN ('City', 'TownOrVillage')
+    ),
+    CONSTRAINT chk_cities_time_zone_id CHECK (
+        time_zone_id IS NULL OR (btrim(time_zone_id) <> '' AND length(btrim(time_zone_id)) <= 100)
     ),
     CONSTRAINT chk_cities_names_nonempty CHECK (
         btrim(name_ar) <> '' AND btrim(name_en) <> '' AND btrim(normalized_search_text) <> ''
@@ -367,6 +371,7 @@ CREATE TABLE administration.logistics_hubs (
     hub_id                  uuid                    NOT NULL DEFAULT gen_random_uuid(),
     region_id               uuid                    NOT NULL,
     city_id                 uuid                    NULL,
+    time_zone_id            text                    NULL,
     hub_kind                text                    NOT NULL,
     name_ar                 text                    NOT NULL,
     name_en                 text                    NOT NULL,
@@ -390,6 +395,9 @@ CREATE TABLE administration.logistics_hubs (
         REFERENCES administration.cities (city_id, region_id) ON DELETE RESTRICT,
     CONSTRAINT chk_hubs_kind CHECK (
         hub_kind IN ('Port', 'BorderCrossing', 'IndustrialZone')
+    ),
+    CONSTRAINT chk_hubs_time_zone_id CHECK (
+        time_zone_id IS NULL OR (btrim(time_zone_id) <> '' AND length(btrim(time_zone_id)) <= 100)
     ),
     CONSTRAINT chk_hubs_names_nonempty CHECK (
         btrim(name_ar) <> '' AND btrim(name_en) <> '' AND btrim(normalized_search_text) <> ''
