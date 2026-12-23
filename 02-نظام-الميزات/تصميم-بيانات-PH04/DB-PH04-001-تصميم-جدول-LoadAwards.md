@@ -1,5 +1,7 @@
 # DB-PH04-001 — التصميم الفيزيائي لجدول LoadAwards
 
+> **تحديث مرجعي (`v1 Implementation Decision — 2026-12-22`):** تم اعتماد نموذج **الترسية المموّلة فورياً (`Instant-Funded Unified Awarding` — `ActiveEscrowFunded` / `EscrowFunded` بدون `PaymentTimeout` أو `PendingEscrow`)** كمرجع تنفيذي وحيد للإصدار `v1`. المرجع الفيزيائي المعتمد والفعلي للـ DDL وEF Core هو [`database-design/03-Marketplace-Awarding/03-LoadAwards-and-Reversals.md`](../../database-design/03-Marketplace-Awarding/03-LoadAwards-and-Reversals.md) و[`database-design/sql/03-init-marketplace.sql`](../../database-design/sql/03-init-marketplace.sql). يظل هذا المستند محفوظاً كمرجع تاريخي للتصميم المبدئي فقط.
+
 - **المرحلة:** PH04 — الترسية الموحدة وتثبيت الالتزامات التشغيلية وإدارة التراجع.
 - **الكيان المنطقي:** LoadAward.
 - **اسم الجدول المقترح:** LoadAwards.

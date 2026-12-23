@@ -1,5 +1,7 @@
 # DB-PH05-001 — التصميم الفيزيائي لجدول EscrowOperations
 
+> **تحديث مرجعي (`v1 Implementation Decision — 2026-12-22`):** تم اعتماد نموذج **الترسية المموّلة فورياً (`Instant-Funded Unified Awarding` — `ActiveEscrowFunded` / `EscrowFunded` بدون `PaymentTimeout` أو `PendingEscrow`)** كمرجع تنفيذي وحيد للإصدار `v1`. المرجع الفيزيائي المعتمد والفعلي للـ DDL وEF Core هو [`database-design/04-Finance-Escrow/02-EscrowOperations-and-SagaOutbox.md`](../../database-design/04-Finance-Escrow/02-EscrowOperations-and-SagaOutbox.md) و[`database-design/sql/04-init-finance.sql`](../../database-design/sql/04-init-finance.sql). يظل هذا المستند محفوظاً كمرجع تاريخي للتصميم المبدئي فقط.
+
 - **المرحلة:** PH05 — إدارة حجز الضمان المالي والتحقق من اكتماله.
 - **الكيان المنطقي:** EscrowOperation / Escrow hold.
 - **اسم الجدول المقترح:** EscrowOperations.
