@@ -136,9 +136,9 @@
 
 ### عقد بحث السوق حسب التاريخ والنطاق الجغرافي
 
-- يطابق `pickupDate` نافذة التحميل إذا تداخلت نافذة UTC المخزنة مع اليوم التقويمي المحلي `[00:00, 00:00 لليوم التالي)` في منطقة نقطة التحميل. تُحل المنطقة من `logistics_hubs.time_zone_id` أولاً ثم `cities.time_zone_id` للمدينة المرتبطة بالمرفق أو المدينة المرجعية.
-- تستبعد نتائج فلتر التاريخ التي لا تملك منطقة IANA مُدارة. لا تُملأ المناطق الزمنية تلقائياً؛ إدارة القيم مسؤولية كتالوج الإدارة.
-- يرسل العميل `radiusCityId` وواحداً من `radiusKm = 25, 50, 100, 250, 500`. يحل الخادم مركز المدينة العامة الموثقة إلى نقطة البحث؛ لا يقبل عقد HTTP إحداثيات يرسلها الناقل ولا يعرض نقطة أصل الحمولة الدقيقة.
+- يطابق `pickupDate` نافذة التحميل إذا تداخلت نافذة UTC المخزنة مع اليوم التقويمي المحلي `[00:00, 00:00 لليوم التالي)` في منطقة نقطة التحميل (`pickup_window_start_utc < endUtc` مع شمول النافذة الصفرية عند بداية اليوم تماماً واستبعاد بداية اليوم التالي). تُحل المنطقة وفق الأولوية المعتمدة (`K1`): `logistics_hubs.time_zone_id` ← `cities.time_zone_id` ← الإعداد الاحتياطي القابل للتكوين `Marketplace:DefaultPickupTimeZoneId` (`Asia/Aden` أولياً، ويُتحقق من كونه معرّف IANA صالحاً عند بدء التشغيل في `.NET`).
+- يرسل العميل `radiusCityId` وواحداً من `radiusKm = 25, 50, 100, 250, 500` (أو معاملات موقع اختيارية تمر عبر نفس مسار التحقق). يتم البحث الشعاعي حصراً على `marketplace.load_public_search_index.public_origin_search_point`، ويُحظر استخدام `load_publishing_snapshots.origin_search_point` في أي استعلام أو فرز أو عدّاد عام.
+- عند تعطيل `Marketplace:EnableRadiusSearch` (`Kill-Switch`) تُرفض استعلامات البحث الشعاعي بـ `503 ServiceUnavailable` بينما يبقى البحث النصي/الإداري وقسم `PrivateOnly` يعملان دون مسار بديل غير آمن.
 | `ix_lps_origin_geog` | `load_publishing_snapshots USING GIST (origin_search_point)` | `GIST (PostGIS)` | رادار السائقين القريبين على بطاقات السوق |
 
 ---
@@ -169,7 +169,49 @@
 ## 8. سكريبت `PostgreSQL DDL` المرجعي
 
 > **المرجع الفيزيائي المعتمد والحي:** تم نقل التجميع النهائي والكامل لجداول `marketplace.load_publishing_cycles` و`marketplace.load_publishing_snapshots` و`marketplace.load_holds` إلى السكريبت الموحد: [`database-design/sql/03-init-marketplace.sql`](../sql/03-init-marketplace.sql).
+> كما أُضيف الترحيل المحلي المؤقت **`16-migrate-marketplace-p0-1a-privacy-and-search.sql`** (قيد تأكيد الترقيم النهائي مع شهاب قبل الدمج) لإنشاء الجدول المشتق `marketplace.load_public_search_index`.
 
 ```sql
 -- انظر التنفيذ الموحّد الكامل والمحدّث في: database-design/sql/03-init-marketplace.sql
+-- وترحيل P0-1A في: hamoola-for-me/Hamoola-Backend/database/sql/16-migrate-marketplace-p0-1a-privacy-and-search.sql
 ```
+
+---
+
+## 9. فهرس البحث العام المشتق (`LoadPublicSearchIndex` — `marketplace.load_public_search_index`)
+
+> **مُضاف في `P0-1A` (`DEC-PROD-001` — `Derived Public Search Projection`):** هذا الجدول **إسقاط قرائي عام مشتق فقط وليس مصدراً للحقيقة التشغيلية للحمولة**.
+
+* **سبب اختيار الجدول المستقل:**
+  * الحفاظ الكامل على ثبات اللقطات التاريخية `marketplace.load_publishing_snapshots` وعدم تعطيل `trg_load_publishing_snapshots_immutable` أثناء الترحيل أو التشغيل.
+  * الفصل الفيزيائي بين نقطة البحث الخاصة/التشغيلية (`origin_search_point`) ونقطة البحث العامة المشتقة (`public_origin_search_point`) لمنع أي تسريب عبر الاستعلامات أو الخرائط أو المسافات.
+* **الملكية والعلاقة:**
+  * يقع داخل مخطط `marketplace` ويملكه موديول `Marketplace`.
+  * علاقة `1:1` مع `marketplace.load_publishing_cycles` عبر `publishing_cycle_id` (`PK` و`FK` مع `ON DELETE RESTRICT`).
+* **الحقول والقيود والفهارس:**
+  * `publishing_cycle_id uuid NOT NULL` (`PK`, `FK`).
+  * `public_origin_search_point geography(Point, 4326) NULL` (مركز المرجع العام الموثق فقط — ليس دبوس المستودع الخاص).
+  * `public_origin_anchor_source text NOT NULL DEFAULT 'None'` مع `CHECK IN ('None', 'VerifiedLogisticsHub', 'VerifiedCity')`.
+  * `public_destination_anchor_source text NOT NULL DEFAULT 'None'` مع `CHECK IN ('None', 'VerifiedLogisticsHub', 'VerifiedCity')`.
+  * `public_estimated_distance_km numeric(8,2) NULL` (تُحسب حصراً من مركزي المرجع العام للطرفين؛ لا تُنسخ من `load_publishing_snapshots.estimated_distance_km`).
+  * `public_estimated_duration_minutes integer NULL` (يبقى `NULL` إلى حين توفر محرك مسارات عام موثوق).
+  * `created_at_utc timestamptz NOT NULL DEFAULT now()`.
+  * قيود اتساق: `chk_lpsi_origin_point_consistency` (إذا `None` فالنقطة `NULL` والعكس)، `chk_lpsi_public_distance_anchors` (المسافة `>= 0` وفقط عند كون الطرفين عامَّين)، `chk_lpsi_public_duration_nonnegative`.
+  * الفهارس: `ix_lpsi_public_origin_geog` (`GIST` جزئي حيث `public_origin_search_point IS NOT NULL`) و`ix_lpsi_origin_anchor_source` (`B-Tree`).
+* **سياسة الإفصاح التلقائي المتدرج (`Automatic Progressive Location Disclosure` — البديل A):**
+  * يشتق النظام المرجع المكاني العام تلقائياً من المرفق اللوجستي العام (`hub_kind IN ('Port', 'BorderCrossing', 'IndustrialZone')`) أو مركز المدينة (`is_other_option = false`) بشرط `is_active = true` و`verification_status = 'Verified'` للمرجع ولـ `regions` و`countries` الأبوين، وغياب `customCityName`، وتوفر `IGeographyReferenceReader` — **دون إضافة `PublicAnchorMode` أو خيارات خصوصية إضافية للشاحن في `R1`**.
+  * لا تُستخدم إحداثيات `ExactPin` الخاصة أبداً في البحث الشعاعي أو الخرائط أو المسافات العامة، ويُرفض فلتر المديريات (`originDistrictId`/`destinationDistrictId`) في مسار السوق العام لكل الأدوار (`400 Marketplace.Search.DistrictFilterDisabled`).
+  * **دلالة المسافة:** `public_estimated_distance_km` هي **مسافة جوية تقريبية (`Haversine` / خط مستقيم بين مركزي المرجعين العامَّين)** فقط، وليست مسافة قيادة طرقية أو تشغيلية فعلية أو مسافة فارغة للوصول؛ وتبقى `public_estimated_duration_minutes = NULL`. يجب وسم المسافة في `P0-1C` بوضوح كمسافة جوية تقريبية.
+* **الإنشاء والـ `Backfill` ودورة الحياة والتحقق اللحظي:**
+  * عند النشر أو إعادة النشر يُنشأ `LoadPublishingCycle` و`LoadPublishingSnapshot` و`LoadPublicSearchIndex` ذرياً في معاملة `SaveChangesAsync` واحدة؛ وتبقى إعادة المحاولة محمية بـ `IdempotencyKey` على الدورة وبالمفتاح الأساسي `publishing_cycle_id` على الفهرس.
+  * الـ `Backfill` في الترحيل `16` يعمل بصيغة `Fail-Closed` و`ON CONFLICT (publishing_cycle_id) DO NOTHING` دون قراءة `origin_search_point` أو إحداثيات `snapshot_payload` ودون تعديل أي سجل مشتق موجود مسبقاً.
+  * التعليق والاستئناف والإلغاء والإغلاق وانتهاء الموعد تحدث على `load_publishing_cycles.cycle_status`، واستعلامات السوق والتفاصيل تقصر العرض على `cycle_status = 'Published'` غير المنتهية.
+  * **التحقق اللحظي من صلاحية المراجع (`ADR-DB-001` Read-Only):** يتحقق `PostGisMarketplaceSearchQuery` مباشرةً في PostgreSQL من أن المرجع المفهرس (والأبوين `Region` و`Country`) ما زال نشطاً وموثقاً في البحث الشعاعي والفلاتر الإدارية والقائمة والتفاصيل و`PublicOnly`/`PrivateOnly` والعدادات والمسافات؛ وعند سحب اعتماد مرفق لوجستي عام يُحجب المرفق فوراً مع التراجع الآمن إلى مركز المدينة المعلنة الصالحة (إن وجدت دون `customCityName`)، أو إلى `AnchorNone` — **ولا يُستخدم الدبوس الخاص مطلقاً كمسار احتياطي**.
+  * **متطلبات `P0-1C` في الواجهات:** توضيح ما يظهر في السوق قبل النشر، وتمييز المواقع التقريبية عن الفعلية، ووسم المسافة الجوية التقريبية بوضوح، وإزالة فلاتر المديريات من السوق، وعرض الحمولات الخاصة/الريفية دون مرجع عام بصورة واضحة وغير مربكة.
+* **التعامل مع غياب السجل (`Fail-Closed`):**
+  * تستخدم استعلامات البحث والتفاصيل `LEFT JOIN` مع `load_public_search_index` وتُعامل أي سجل مفقود بوصفه `AnchorNone` (دون نقطة خريطة أو مسافة أو مدة عامة، وضمن عدّاد المواقع الخاصة `PrivateLocationMatchesCount`).
+* **خطة النشر والتراجع:**
+  * النشر بصيغة `Expand-Only` آمن مع الحفاظ على `trg_load_publishing_snapshots_immutable` مفعلاً.
+  * يُمنع التراجع إلى نسخ كود قديمة تستعلم `load_publishing_snapshots.origin_search_point`؛ عند الحاجة لإيقاف البحث الشعاعي يُعطَّل مفتاح `Marketplace:EnableRadiusSearch = false` (`503 ServiceUnavailable`) ويُعالج أي خلل عبر `Forward Fix`.
+* **حدود مسؤولية الجدول:**
+  * لا يُخزّن إحداثيات خاصة أو عناوين أو أسماء مستودعات، ولا يحل محل `load_publishing_cycles` أو `load_publishing_snapshots`، ولا يُستخدم كمصدر لحساب الأجرة التشغيلية أو التوجيه الفعلي بعد الترسية.
