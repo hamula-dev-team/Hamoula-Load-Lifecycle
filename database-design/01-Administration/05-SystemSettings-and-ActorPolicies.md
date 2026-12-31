@@ -63,6 +63,7 @@
 | **32** | `MaxBidRevisionsPerBid` | `max_bid_revisions_per_bid` | `integer` | `int` | `NOT NULL` | `5` | `ImmutablePerVersion` | أقصى عدد تعديلات للعرض الواحد (`0` = غير محدود). |
 | **33** | `BidWithdrawCutoffMinutes` | `bid_withdraw_cutoff_minutes` | `integer` | `int` | `NOT NULL` | `0` | `ImmutablePerVersion` | مهلة منع سحب العرض قبل إغلاق المزاد (`0` = مفتوح قبل الترسية). |
 | **34** | `MaxPendingBidsPerIndependentDriver` | `max_pending_bids_per_independent_driver` | `integer` | `int` | `NOT NULL` | `5` | `ImmutablePerVersion` | سقف العروض المعلقة للسائق المستقل (`>= 1`). |
+| **34b** | `MaxPendingBidsPerTransportPartner` | `max_pending_bids_per_transport_partner` | `integer` | `int` | `NOT NULL` | `50` | `ImmutablePerVersion` | سقف العروض المعلقة الافتراضي لشريك النقل (`>= 1` — أُضيف بالترحيل المحلي المؤقت `17` ضمن `P0-1B`؛ يتبع `DEC-PROD-011`). |
 | **35** | `ReversalResponseWindowMinutes` | `reversal_response_window_minutes` | `integer` | `int` | `NOT NULL` | `60` | `ImmutablePerVersion` | مهلة رد الطرف الآخر على طلب التراجع قبل التصعيد للإدارة (`>= 5`). |
 | **36** | `FreeReversalHoursBeforePickup` | `free_reversal_hours_before_pickup` | `integer` | `int` | `NOT NULL` | `8` | `ImmutablePerVersion` | نافذة الساعات قبل التحميل التي لا تقترح غرامة مبدئية (`>= 0`). |
 | **37** | `LateReversalCompensationRate` | `late_reversal_compensation_rate` | `numeric(5,4)` | `decimal` | `NOT NULL` | `0` | `ImmutablePerVersion` | نسبة التعويض الاسترشادية لـ `SuperAdmin` بعد فوات مهلة الإلغاء الحر (`0..1`). |
@@ -133,7 +134,8 @@
 | **11** | `CanTopUpWallet` | `can_topup_wallet` | `boolean` | `bool` | `NOT NULL` | `true` | صلاحية شحن المحفظة الداخلية. |
 | **12** | `CanWithdrawPayout` | `can_withdraw_payout` | `boolean` | `bool` | `NOT NULL` | `true` | صلاحية طلب السحب لحساب خارجي موثق. |
 | **13** | `MaxPublishedLoadsOverride` | `max_published_loads_override` | `integer` | `int?` | `NULL` | `NULL` | تجاوز السقف العام للحمولات المنشورة لهذا الدور (`>= 1` إن حُدد). |
-| **14** | `MaxPendingBidsOverride` | `max_pending_bids_override` | `integer` | `int?` | `NULL` | `NULL` | تجاوز السقف العام للعروض المعلقة لهذا الدور (`>= 1` إن حُدد). |
+| **14a** | `MaxPendingBidsMode` | `max_pending_bids_mode` | `text` | `string` | `NOT NULL` | `'InheritDefault'` | وضع سقف العروض المعلقة الثلاثي (`InheritDefault` / `CustomLimit` / `Unlimited`) — أُضيف بالترحيل المحلي المؤقت `17` ضمن `P0-1B`؛ يُهاجَر السائق المستقل المبدئي (`5` مع `updated_by_admin_user_id IS NULL`) إلى `InheritDefault`/`NULL` ليتابع إعداد النظام، ولا يُحوَّل أي سجل قديم تلقائياً إلى `Unlimited`. |
+| **14** | `MaxPendingBidsOverride` | `max_pending_bids_override` | `integer` | `int?` | `NULL` | `NULL` | تجاوز السقف العام للعروض المعلقة لهذا الدور (`>= 1` فقط عند `CustomLimit`، و`NULL` إلزامياً عند `InheritDefault` أو `Unlimited`). |
 | **15** | `IsActive` | `is_active` | `boolean` | `bool` | `NOT NULL` | `true` | التفعيل العام للدور في المنصة. |
 | **16** | `CreatedAtUtc` | `created_at_utc` | `timestamptz` | `DateTimeOffset` | `NOT NULL` | `now()` | وقت الإنشاء بتوقيت `UTC`. |
 | **17** | `UpdatedAtUtc` | `updated_at_utc` | `timestamptz` | `DateTimeOffset` | `NOT NULL` | `now()` | وقت التحديث بتوقيت `UTC`. |
@@ -157,6 +159,9 @@
   * `chk_aop_role_code`: `actor_role_code IN ('IndividualShipper', 'CommercialShipper', 'TransportPartner', 'IndependentDriver')`.
   * `chk_aop_commission_rates`: `owner_commission_rate BETWEEN 0 AND 1 AND provider_commission_rate BETWEEN 0 AND 1`.
   * `chk_aop_role_boundaries`: يمنع إعطاء `can_create_and_publish_loads` أو `can_use_private_network` للسائق المستقل، ويمنع إعطاء `can_use_private_network` أو `can_place_bids` أو `can_instant_book` للشاحن الفرد أو التجاري.
+  * `chk_aop_max_pending_bids_mode` و`chk_aop_max_pending_bids_coupling` *(الترحيل المؤقت `17` — `P0-1B`)*: يفرضان القيم الثلاث (`InheritDefault`، `CustomLimit`، `Unlimited`) وربط `max_pending_bids_override` (`NULL` مع `InheritDefault`/`Unlimited`، و`>= 1` مع `CustomLimit`).
+* **`system_settings` (`P0-1B`):** `chk_ss_max_pending_bids_partner_positive` يفرض `max_pending_bids_per_transport_partner >= 1`.
+* **`marketplace.bids` (`P0-1B`):** الفهرس الجزئي `ix_bids_bidder_pending` على `(bidder_account_id) WHERE bid_status = 'Pending'` لتسريع العدّ داخل قفل `pg_advisory_xact_lock`.
 
 ---
 
