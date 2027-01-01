@@ -15,7 +15,7 @@
 | **الموديول المالك (`Bounded Context`)** | `TransportRequests` |
 | **المالك في دورة الحياة** | جذر المسودة والحمولة الموحدة (`Aggregate Root`) لمساري `ShipperLoad` (`ShipperApp` و`ShipperWeb`) و`Outbound` (`PartnerWeb`) |
 | **تصنيف الجدول** | `Transactional Aggregate Root` |
-| **عدد الأعمدة** | **50 عموداً** (33 عموداً من القاموس الأساسي المعتمد + 17 عموداً معتمداً لتغطية القراءة والتوسع والسلامة والتدقيق) |
+| **عدد الأعمدة** | **51 عموداً** (33 عموداً من القاموس الأساسي المعتمد + 18 عموداً معتمداً لتغطية القراءة والتوسع والسلامة والتدقيق) |
 
 ---
 
@@ -77,6 +77,7 @@
 | **46** | `IsNegotiable` | `is_negotiable` | `boolean` | `bool` | `NOT NULL` | `false` | User | `DraftOrPreAward` | `PublicMarket` | `false` = حجز فوري بسعر ثابت؛ `true` = قابلة لتقديم العروض (`OpenBidding`). |
 | **47** | `FreightPriceAmount` | `freight_price_amount` | `numeric(12,2)` | `decimal?` | `NULL` | `NULL` | User | `DraftOrPreAward` | `PublicMarket` | مبلغ أجرة النقل الأساسية (`> 0` عند النشر): نهائي للحجز المباشر أو استرشادي في المزاد. |
 | **48** | `LoadCurrency` | `load_currency` | `char(3)` | `string?` | `NULL` | `NULL` | User | `DraftOrPreAward` | `PublicMarket` | عملة أجرة النقل والرحلة (`FK -> administration.currencies`) — إلزامي عند النشر وتُغلق عليها كافة الخطوات دون مصارفة. |
+| **49** | `DraftAudience` | `draft_audience` | `text` | `string?` | `NULL` | `NULL` | User / Active Role Policy | `DraftOrPreAward` | `OwnerOnly` | نطاق النشر المفضل لهذه الحمولة وحدها: `AllProviders` أو `IndependentDriversOnly` أو `TransportPartnersOnly`. يمرر الإنشاء المتعدد قيمة واحدة وتُنسخ إلى كل حمولة مستقلة، ويحافظ التحديث من عميل قديم على القيمة الحالية. يتحقق الخادم من أهلية الدور الحية عند كل نشر/إعادة نشر؛ وعند غياب الاختيار أو عدم أهليته يستخدم افتراضي الدور النشط، ويرفض إذا لم يوجد نطاق مسموح. في `Outbound` يفرض `IndependentDriversOnly` عند الإنشاء والنشر؛ وتبقى القيمة `NULL` للمسودات القديمة حتى أول حفظ/نشر صالح. |
 
 ---
 
@@ -249,6 +250,7 @@ CREATE TABLE transport_requests.loads (
     is_negotiable               boolean         NOT NULL DEFAULT false,
     freight_price_amount        numeric(12,2)   NULL,
     load_currency               char(3)         NULL,
+    draft_audience              text            NULL,
 
     -- Primary Key
     CONSTRAINT pk_loads PRIMARY KEY (load_id),
@@ -292,6 +294,11 @@ CREATE TABLE transport_requests.loads (
     ),
     CONSTRAINT chk_loads_temp_control_mode CHECK (
         temp_control_mode IS NULL OR temp_control_mode IN ('Continuous', 'StartStop')
+    ),
+    CONSTRAINT chk_loads_draft_audience CHECK (
+        draft_audience IS NULL OR draft_audience IN (
+            'AllProviders', 'IndependentDriversOnly', 'TransportPartnersOnly'
+        )
     ),
 
     -- Structural & Business Invariant Checks
